@@ -1,0 +1,14 @@
+[package]
+name = "testkit"
+description = "Synthetic SGBD files, a BEST/2 assembler and a fake car for tests. No BMW data."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+best = { version = "0.1.0", path = "../best" }
+encoding_rs = "0.8.44"
+
+[dev-dependencies]
+sgbd = { version = "0.1.0", path = "../sgbd" }
