@@ -118,6 +118,7 @@ version = "0.1.0"
 dependencies = [
  "encoding_rs",
  "sgbd",
+ "testkit",
  "thiserror 2.0.21",
 ]
 
@@ -517,6 +518,7 @@ dependencies = [
  "best",
  "proptest",
  "sgbd",
+ "testkit",
 ]
 
 [[package]]
