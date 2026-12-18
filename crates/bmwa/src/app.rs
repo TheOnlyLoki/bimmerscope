@@ -7,10 +7,10 @@ use ratatui::widgets::{ListState, TableState};
 use sgbd::Sgbd;
 
 use crate::cable::{self, Port};
-use crate::diag::{Command, FaultMemory, Found, Handle, ScanState};
 use crate::index::{EcuFile, Update};
 use crate::live::{self, LiveState};
-use crate::modules::Module;
+use diag::modules::Module;
+use diag::{Command, FaultMemory, Found, ScanState, Worker};
 
 const CABLE_RESCAN: Duration = Duration::from_secs(2);
 
@@ -78,7 +78,9 @@ pub struct App {
     tab_auto: bool,
     had_ftdi: bool,
 
-    pub worker: Handle,
+    pub worker: Worker,
+    /// Started with `--read-only`: clearing faults is disabled.
+    pub read_only: bool,
     pub memory: FaultMemory,
     pub fault_list: ListState,
     /// First fault card shown for the selected module. Reset when the module changes.
@@ -93,7 +95,8 @@ impl App {
         ecu_dir: PathBuf,
         files: Vec<EcuFile>,
         index_rx: Receiver<Update>,
-        worker: Handle,
+        worker: Worker,
+        read_only: bool,
     ) -> Self {
         let ports = cable::scan();
         let had_ftdi = ports.iter().any(Port::is_ftdi);
@@ -118,6 +121,7 @@ impl App {
             tab_auto: true,
             had_ftdi,
             worker,
+            read_only,
             memory: FaultMemory::default(),
             fault_list: ListState::default(),
             fault_scroll: 0,
@@ -156,7 +160,7 @@ impl App {
         }
         self.had_ftdi = ftdi;
 
-        while let Ok(ev) = self.worker.rx.try_recv() {
+        while let Some(ev) = self.worker.try_recv() {
             if ev.is_live() {
                 self.live.apply(ev);
             } else {
@@ -348,7 +352,14 @@ impl App {
     fn on_faults_key(&mut self, code: KeyCode) {
         match code {
             KeyCode::Char('s' | 'S') => self.start_scan(),
+            KeyCode::Char('c' | 'C') if self.read_only => {
+                self.memory.notice =
+                    Some("Read-only mode (--read-only): clearing faults is disabled.".into());
+            }
             KeyCode::Char('c' | 'C') => self.confirm_clear = self.selected_module().is_some(),
+            KeyCode::Char('x' | 'X') if self.memory.gate_closed.is_some() => {
+                self.send(Command::ResetGate)
+            }
             KeyCode::Up => self.move_module(-1),
             KeyCode::Down => self.move_module(1),
             KeyCode::PageDown | KeyCode::Char('j') => self.scroll_faults(1),
@@ -473,7 +484,7 @@ impl App {
         let Some(group) = self.live.selected.clone().filter(|_| self.live.running) else {
             return;
         };
-        let Some(dir) = live::state_dir() else {
+        let Some(dir) = diag::live::state_dir() else {
             self.live.notice =
                 Some("No place to save: neither XDG_STATE_HOME nor HOME is set.".into());
             return;
@@ -577,7 +588,7 @@ impl App {
 
     fn send(&self, cmd: Command) {
         // A dead worker shows up as no events; nothing else to do here.
-        let _ = self.worker.tx.send(cmd);
+        let _ = self.worker.send(cmd);
     }
 
     fn on_move(&mut self, code: KeyCode) {

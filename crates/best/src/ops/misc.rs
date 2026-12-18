@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
-use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -28,6 +27,11 @@ pub struct State {
     pub info_progress_text: String,
     /// C#: `_userFilesArray`.
     user_files: [Option<BufReader<File>>; MAX_USER_FILES],
+    /// C#: `SharedDataDict`. Keys are upper case. C# makes it a static of the
+    /// process, so any two `EdiabasNet` instances see each other's data. Here
+    /// each `Ediabas` owns one `Vm`, and with it this map: the SGBDs of one
+    /// runner share it, two runners in one process do not disturb each other.
+    shared_data: HashMap<String, Vec<u8>>,
 }
 
 impl Default for State {
@@ -37,6 +41,7 @@ impl Default for State {
             info_progress_pos: -1,
             info_progress_text: String::new(),
             user_files: std::array::from_fn(|_| None),
+            shared_data: HashMap::new(),
         }
     }
 }
@@ -64,14 +69,6 @@ impl State {
             None => false,
         }
     }
-}
-
-/// C#: `SharedDataDict`. Static, shared by all VM instances. Keys are upper case.
-static SHARED_DATA: LazyLock<Mutex<HashMap<String, Vec<u8>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
-fn shared_data() -> MutexGuard<'static, HashMap<String, Vec<u8>>> {
-    SHARED_DATA.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// C#: `OpGettmr` (gettmr)
@@ -431,7 +428,7 @@ pub(crate) fn op_shmset(
 ) -> VmResult<()> {
     let key = vm.op_string(arg0)?.to_uppercase();
     let data = vm.op_array(arg1)?;
-    shared_data().insert(key, data);
+    vm.st_misc.shared_data.insert(key, data);
     Ok(())
 }
 
@@ -446,7 +443,7 @@ pub(crate) fn op_shmget(
         return internal("OpShmget: Invalid type");
     }
     let key = vm.op_string(arg1)?.to_uppercase();
-    let found = shared_data().get(&key).cloned();
+    let found = vm.st_misc.shared_data.get(&key).cloned();
     let data = match found {
         Some(data) => {
             vm.flags.carry = false;
@@ -941,6 +938,21 @@ mod tests {
         op_shmget(&mut vm, oc(), &mut a0, &mut a1).unwrap();
         assert!(!vm.flags.carry);
         assert_eq!(vm.regs.string(Reg::S(1)).unwrap().get(false), b"hello");
+    }
+
+    #[test]
+    fn shared_data_belongs_to_one_vm() {
+        let mut a = test_vm();
+        let mut b = test_vm();
+        a.regs.string_mut(Reg::S(0)).unwrap().set(b"mine", false);
+        let (mut a0, mut a1) = (Operand::imm_str(b"key_misc_owned"), Operand::r(Reg::S(0)));
+        op_shmset(&mut a, oc(), &mut a0, &mut a1).unwrap();
+
+        let (mut a0, mut a1) = (Operand::r(Reg::S(1)), Operand::imm_str(b"key_misc_owned"));
+        op_shmget(&mut b, oc(), &mut a0, &mut a1).unwrap();
+        assert!(b.flags.carry);
+        op_shmget(&mut a, oc(), &mut a0, &mut a1).unwrap();
+        assert!(!a.flags.carry);
     }
 
     #[test]

@@ -1,0 +1,9 @@
+[package]
+name = "diag"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+best = { version = "0.1.0", path = "../best" }
+sgbd = { version = "0.1.0", path = "../sgbd" }

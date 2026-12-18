@@ -11,9 +11,11 @@ use ratatui::widgets::{
 use sgbd::{Kind, Param, Sgbd};
 
 use crate::app::{App, Focus, Items, Tab};
-use crate::diag::{self, Fault, ScanState};
-use crate::live::{ARC_START, ARC_SWEEP, Dial, Item, Key, Zone, dial_for, needle_angle, range_for};
-use crate::modules;
+use crate::live::{
+    ARC_START, ARC_SWEEP, Dial, Zone, dial_for, format_value, needle_angle, range_for,
+};
+use diag::live::{Item, Key, preset_for};
+use diag::{Fault, ScanState, modules};
 
 const M_LIGHT: Color = Color::Rgb(0x00, 0x9A, 0xDA);
 const M_DARK: Color = Color::Rgb(0x2B, 0x3E, 0x8C);
@@ -74,6 +76,7 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
 }
 
 fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
+    let mut faults_keys: Vec<(&str, &str)>;
     let keys: &[(&str, &str)] = match (app.tab, app.editing_filter) {
         (Tab::Ecus, true) => &[
             ("type", "filter"),
@@ -89,14 +92,17 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             ("1-4", "tabs"),
             ("q", "quit"),
         ],
-        (Tab::Faults, _) => &[
-            ("S", "scan"),
-            ("↑↓", "module"),
-            ("PgUp/PgDn", "faults"),
-            ("C", "clear faults"),
-            ("1-4", "tabs"),
-            ("q", "quit"),
-        ],
+        (Tab::Faults, _) => {
+            faults_keys = vec![("S", "scan"), ("↑↓", "module"), ("PgUp/PgDn", "faults")];
+            if !app.read_only {
+                faults_keys.push(("C", "clear faults"));
+            }
+            if app.memory.gate_closed.is_some() {
+                faults_keys.push(("X", "reopen safety gate"));
+            }
+            faults_keys.extend([("1-4", "tabs"), ("q", "quit")]);
+            &faults_keys
+        }
         (Tab::Live, _) if app.live.expert => &[
             ("enter", "start/stop"),
             ("↑↓ PgUp/PgDn", "move"),
@@ -502,7 +508,7 @@ fn draw_modules(f: &mut Frame, area: Rect, app: &mut App) {
     f.render_stateful_widget(widget, area, &mut app.fault_list);
 }
 
-fn draw_fault_cards(f: &mut Frame, area: Rect, app: &App, selected: Option<&crate::diag::Found>) {
+fn draw_fault_cards(f: &mut Frame, area: Rect, app: &App, selected: Option<&diag::Found>) {
     let Some(m) = selected else {
         f.render_widget(pane(" Faults ", false), area);
         return;
@@ -885,7 +891,7 @@ fn draw_dial(f: &mut Frame, area: Rect, app: &App, item: &Item, dial: &Dial) {
     let line = match value {
         Some(v) => Line::from(vec![
             Span::styled(
-                crate::live::format_value(v),
+                format_value(v),
                 Style::new().fg(zone_color(dial.zone(v))).bold(),
             ),
             Span::styled(format!(" {unit}"), Style::new().fg(DIM)),
@@ -930,11 +936,7 @@ fn draw_live_chart(f: &mut Frame, area: Rect, app: &App, group: &str) {
                 .map(|&(x, y)| (x, if flat { 0.5 } else { (y - min) / (max - min) }))
                 .collect();
             let range = if min.is_finite() {
-                format!(
-                    "  {}..{} {unit}",
-                    crate::live::format_value(min),
-                    crate::live::format_value(max)
-                )
+                format!("  {}..{} {unit}", format_value(min), format_value(max))
             } else {
                 String::new()
             };
@@ -958,7 +960,7 @@ fn draw_live_chart(f: &mut Frame, area: Rect, app: &App, group: &str) {
             (hi - lo) * 0.1
         };
         let (a, b) = (lo - pad, hi + pad);
-        let label = |v: f64| format!("{} {unit}", crate::live::format_value(v));
+        let label = |v: f64| format!("{} {unit}", format_value(v));
         (a, b, vec![label(a), label(b)])
     } else {
         (0.0, 1.0, vec![String::new(), String::new()])
@@ -999,14 +1001,14 @@ fn draw_live_chart(f: &mut Frame, area: Rect, app: &App, group: &str) {
 }
 
 fn draw_live_cards(f: &mut Frame, area: Rect, app: &App, group: &str) {
-    let title = crate::live::preset_for(group).map_or("Values", |p| p.title);
+    let title = preset_for(group).map_or("Values", |p| p.title);
     let block = pane(format!(" {title} "), false);
     let inner = block.inner(area);
     f.render_widget(block, area);
 
     let items = app.live.items(group);
     if items.is_empty() {
-        let text = if crate::live::preset_for(group).is_some() {
+        let text = if preset_for(group).is_some() {
             "This car's module has none of the usual values. Press A for the full list."
         } else {
             "No quick view for this module. Press A for the full list of values."
@@ -1090,7 +1092,7 @@ fn draw_live_card(f: &mut Frame, area: Rect, app: &App, item: &Item, charted: bo
         (Some(v), false) => {
             let color = range.map_or(ACCENT, |r| zone_color(r.zone(v)));
             Line::from(vec![
-                Span::styled(crate::live::format_value(v), Style::new().fg(color).bold()),
+                Span::styled(format_value(v), Style::new().fg(color).bold()),
                 Span::styled(format!(" {}", app.live.unit(item)), Style::new().fg(DIM)),
             ])
         }
@@ -1140,7 +1142,7 @@ fn draw_live_expert(f: &mut Frame, area: Rect, app: &mut App, group: &str) {
                 ("[ ] ", DIM)
             };
             let value = app.live.latest(item).map_or(String::new(), |v| {
-                format!("{} {}", crate::live::format_value(v), app.live.unit(item))
+                format!("{} {}", format_value(v), app.live.unit(item))
             });
             ListItem::new(Line::from(vec![
                 Span::styled(mark, Style::new().fg(color)),

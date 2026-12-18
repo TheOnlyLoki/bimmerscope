@@ -50,6 +50,7 @@ bimmerscope has its own implementation of that stack:
 | `crates/sgbd` | Reads SGBD files: jobs, tables, documentation |
 | `crates/best` | BEST/2 interpreter: runs jobs from the bytecode, all 184 opcodes |
 | `crates/obd` | Serial transport for K+DCAN cables: DS2, KWP2000, BMW-FAST, 5-baud and fast init |
+| `crates/diag` | Diagnosis worker for front ends (scan, faults, live data) and the safety gate that blocks writing requests |
 | `crates/bmwa` | The terminal app |
 
 The design follows [EdiabasLib](https://github.com/uholeschak/ediabaslib) by
@@ -83,6 +84,7 @@ Options:
 | `--ecu-dir` | `BMWA_ECU_DIR` | Folder with your `.prg` / `.grp` files |
 | `--port` | `BMWA_PORT` | Serial port of the cable. Default: first FTDI cable found |
 | `--sim` | `BMWA_SIM_FILE` | Use an EdiabasLib `.sim` file instead of a car |
+| `--read-only` | | Only send reading requests. Clearing faults is disabled |
 
 ### Cable setup (Linux)
 
@@ -131,6 +133,14 @@ tracked files (CI runs it). To check staged files on each commit, run
 Reading faults is harmless. Clearing faults only deletes the stored entries;
 it does not repair anything. Do not run diagnostics while driving. Use at your
 own risk.
+
+A safety gate sits between the ECU files and the car. Only known reading jobs
+run, and every telegram is checked before it is sent: writing, coding, IO
+control, routines, security access, resets and flashing are refused, even if a
+job or a bug asks for them. Deleting faults is allowed only when you ask for it
+(`C` in Fault memory). With `--read-only` it is not allowed at all. After a
+refusal the gate stays closed until you press `X` in Fault memory. See
+`crates/diag/src/gate.rs`.
 
 ## License
 

@@ -3,10 +3,8 @@
 mod app;
 mod cable;
 mod config;
-mod diag;
 mod index;
 mod live;
-mod modules;
 mod ui;
 
 use std::path::PathBuf;
@@ -30,6 +28,9 @@ struct Args {
     /// Serial port of the K+DCAN cable. Default: first FTDI cable found.
     #[arg(long, env = "BMWA_PORT")]
     port: Option<String>,
+    /// Never send anything but reading requests. Clearing faults is disabled.
+    #[arg(long)]
+    read_only: bool,
 }
 
 /// Telegram log of the cable interface, written to a file on exit.
@@ -93,8 +94,17 @@ fn main() -> anyhow::Result<()> {
         eprintln!("warning: could not remember ECU folder: {e}");
     }
     let rx = index::spawn(files.iter().map(|f| f.path.clone()).collect());
-    let worker = diag::spawn(ecu_dir.clone(), args.clone());
-    let mut app = app::App::new(ecu_dir, files, rx, worker);
+    let mode = if args.read_only {
+        diag::Mode::ReadOnly
+    } else {
+        diag::Mode::ReadAndClear
+    };
+    let make = {
+        let args = args.clone();
+        move || make_interface(&args)
+    };
+    let worker = diag::spawn(ecu_dir.clone(), make, diag::Options { mode });
+    let mut app = app::App::new(ecu_dir, files, rx, worker, args.read_only);
     if args.sim.is_some() || args.port.is_some() {
         app.tab = app::Tab::Faults;
     }

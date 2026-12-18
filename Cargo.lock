@@ -164,6 +164,7 @@ dependencies = [
  "anyhow",
  "best",
  "clap",
+ "diag",
  "obd",
  "ratatui",
  "sgbd",
@@ -437,6 +438,14 @@ dependencies = [
  "quote",
  "rustc_version",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "diag"
+version = "0.1.0"
+dependencies = [
+ "best",
+ "sgbd",
 ]
 
 [[package]]

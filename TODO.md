@@ -17,7 +17,7 @@ Open points, roughly in order. See also the README roadmap.
 
 - [x] CI check that no BMW files (`.prg`, `.grp`, `.ipo`, `.ips`, `.sim` from BMW, ISTA/INPA data) are committed
 - [ ] Replay tests from recorded car telegrams (E87 logs become regression tests for K-line timing and decoding)
-- [ ] Telegram gate: judge every telegram before sending; `--read-only` mode (only identification, status and fault read services); latch after a refusal; read-only default for the ROS bridge
+- [x] Telegram gate: judge every telegram before sending; `--read-only` mode (only identification, status and fault read services); latch after a refusal; read-only default for the ROS bridge
 - [ ] Census: which communication concepts and opcodes the SGBD files use (prioritise D-CAN, DS2)
 - [ ] Fuzzing for the SGBD parser and the BEST/2 interpreter
 - [ ] Check who holds the cable; `systemd-inhibit` against sleep during a session
@@ -25,8 +25,8 @@ Open points, roughly in order. See also the README roadmap.
 
 ## Architecture
 
-- [ ] `crates/diag`: move the worker (scan, faults, live polling) out of the TUI, shared by TUI and bridges
-- [ ] Fix process-wide `SHARED_DATA` static in `crates/best/src/ops/misc.rs` (per VM instead)
+- [x] `crates/diag`: move the worker (scan, faults, live polling) out of the TUI, shared by TUI and bridges
+- [x] Fix process-wide `SHARED_DATA` static in `crates/best/src/ops/misc.rs` (per VM instead)
 
 ## New backends and transports
 
