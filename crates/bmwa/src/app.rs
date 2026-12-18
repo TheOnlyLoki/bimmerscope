@@ -9,6 +9,8 @@ use sgbd::Sgbd;
 use crate::cable::{self, Port};
 use crate::index::{EcuFile, Update};
 use crate::live::{self, LiveState};
+use crate::telemetry_feed::{Feed, LiveCtx};
+use diag::live::Item;
 use diag::modules::Module;
 use diag::{Command, FaultMemory, Found, ScanState, Worker};
 
@@ -89,6 +91,8 @@ pub struct App {
     pub fault_scroll: usize,
     pub confirm_clear: bool,
     pub live: LiveState,
+    /// MCAP recording and Foxglove live view.
+    pub feed: Feed,
     pub quit: bool,
 }
 
@@ -100,6 +104,7 @@ impl App {
         worker: Worker,
         read_only: bool,
         demo: bool,
+        feed: Feed,
     ) -> Self {
         // The demo shows a made-up cable and never looks at the real USB devices.
         let ports = if demo {
@@ -136,6 +141,7 @@ impl App {
             fault_scroll: 0,
             confirm_clear: false,
             live: LiveState::default(),
+            feed,
             quit: false,
         };
         if !app.visible.is_empty() {
@@ -170,11 +176,16 @@ impl App {
         self.had_ftdi = ftdi;
 
         while let Some(ev) = self.worker.try_recv() {
+            self.feed_telemetry(&ev);
             if ev.is_live() {
                 self.live.apply(ev);
             } else {
                 self.memory.apply(ev);
             }
+        }
+        if let Some(notice) = self.feed.take_notice() {
+            self.memory.notice = Some(notice.clone());
+            self.live.notice = Some(notice);
         }
         self.fix_module_selection();
         self.ensure_faults();
@@ -185,6 +196,22 @@ impl App {
             }
         }
         self.ensure_catalog();
+    }
+
+    /// Passes a worker event to the recording and the live view.
+    fn feed_telemetry(&mut self, ev: &diag::Event) {
+        if !self.feed.active() {
+            return;
+        }
+        let live = &self.live;
+        let unit = |item: &Item| live.unit(item);
+        let ctx = live.group.as_deref().map(|group| LiveCtx {
+            group,
+            run: live.run,
+            items: live.items(group),
+            unit: &unit,
+        });
+        self.feed.event(ev, ctx.as_ref());
     }
 
     /// Switches tab. Leaving Live data ends polling and recording.
@@ -386,6 +413,7 @@ impl App {
                 self.reset_live_view();
             }
             KeyCode::Char('r' | 'R') => self.toggle_recording(),
+            KeyCode::Char('m' | 'M') => self.live.notice = Some(self.feed.toggle_mcap()),
             KeyCode::Char(' ') if expert => self.toggle_watched(),
             KeyCode::Left => self.move_live_module(-1),
             KeyCode::Right => self.move_live_module(1),

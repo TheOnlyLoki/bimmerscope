@@ -42,6 +42,7 @@ bimmerscope has its own implementation of that stack:
 | `crates/best` | BEST/2 interpreter: runs jobs from the bytecode, all 184 opcodes |
 | `crates/obd` | Serial transport for K+DCAN cables: DS2, KWP2000, BMW-FAST, 5-baud and fast init |
 | `crates/diag` | Diagnosis worker for front ends (scan, faults, live data) and the safety gate that blocks writing requests |
+| `crates/telemetry` | Records car data to MCAP files, serves it live to Foxglove |
 | `crates/bmwa` | The terminal app |
 
 The design follows [EdiabasLib](https://github.com/uholeschak/ediabaslib) by
@@ -77,6 +78,8 @@ Options:
 | `--sim` | `BMWA_SIM_FILE` | Use an EdiabasLib `.sim` file instead of a car |
 | `--read-only` | | Only send reading requests. Clearing faults is disabled |
 | `--demo` | `BMWA_DEMO` | Run against a simulated car and a made-up cable. Needs no ECU files, never touches your settings |
+| `--record [PATH]` | `BMWA_RECORD` | Record the whole session to an MCAP file for Foxglove. Without `PATH`: `~/.local/state/bmwa/drive-<time>.mcap` |
+| `--foxglove [ADDR]` | `BMWA_FOXGLOVE` | Serve live data to Foxglove over WebSocket. Default `127.0.0.1:8765` |
 
 ### Try it without a car
 
@@ -121,6 +124,86 @@ For debugging, run one job and see the raw telegrams:
 ```bash
 cargo run -p obd --example car_job -- /path/to/ecu /dev/ttyUSB0 d_motor IDENT
 ```
+
+## Recording and live view (Foxglove)
+
+`crates/telemetry` writes live values, faults and module status to an
+[MCAP](https://mcap.dev) file and can serve the same data over the Foxglove
+WebSocket protocol. You analyse a drive in [Foxglove](https://foxglove.dev)
+with plots and tables, live or afterwards. **No ROS needed.**
+
+### With bmwa
+
+```bash
+# record the session to ~/.local/state/bmwa/drive-<time>.mcap
+bmwa --record
+# or to a file of your choice
+bmwa --record /path/to/drive.mcap
+# serve live to Foxglove on ws://127.0.0.1:8765
+bmwa --foxglove
+# both
+bmwa --record --foxglove
+```
+
+Without these flags nothing is recorded and nothing listens on the network.
+
+- The recording holds the module scan, every fault read, the live values
+  of the Live data tab (with their time from the moment the ECU answered),
+  and notices (read errors, safety gate refusals).
+- In the Live data tab `M` starts and stops an MCAP recording while the app
+  runs (a new file each time), unless `--record` was given. The header shows
+  `● MCAP`. `R` is still the CSV recording.
+- The Adapter tab (`4`) shows the file and its size, and the WebSocket
+  address with the number of connected Foxglove clients.
+- On quit the app prints `MCAP recording: <path>`.
+- If writing fails (disk full, ...) the app shows a notice once and stops
+  recording; the file written so far stays valid.
+- **Network:** `--foxglove` listens on `127.0.0.1` by default, so only this
+  computer can connect. Anyone who can connect sees the live car data
+  (there is no password and no TLS). `--foxglove 0.0.0.0:8765` makes it
+  visible to the whole network: use it only on a network you trust.
+- Topics use the group file name as module and the English label as id, for
+  example `/car/live/d_motor/engine_speed`, `/car/live/d_motor/coolant_temperature`.
+  The example `fake_drive` and the layout file below use the same names.
+- Values only appear in the file while live data is running (Enter on the
+  Live data tab). Faults appear after the scan and when you open a module.
+
+Try it without a car. The example drives 60 seconds of fake data (engine
+speed, vehicle speed, coolant, battery, one fault after 30 s). With the
+simulator, `bmwa --sim file.sim --record` does the same with real values:
+
+```bash
+# record to a file
+cargo run -p telemetry --example fake_drive -- --mcap /tmp/fake.mcap
+# serve live (waits for Foxglove to connect, then plays in real time)
+cargo run -p telemetry --example fake_drive -- --ws 127.0.0.1:8765 --realtime
+```
+
+**Open a recording:** start the Foxglove app or open <https://app.foxglove.dev>,
+choose "Open local file" and pick the `.mcap` file.
+
+**Connect live:** in Foxglove choose "Open connection", then "Foxglove
+WebSocket", URL `ws://127.0.0.1:8765`. The server speaks plain `ws://`
+without TLS. If your browser blocks that from the web app, use the desktop
+app.
+
+**Layout:** in Foxglove open the layouts menu, "Import from file...", and pick
+`docs/foxglove-layout.json`. It has plots for engine speed, vehicle speed,
+coolant and battery, a fault list and a log panel. Plot paths look like
+`/car/live/engine/engine_speed.value`.
+
+Topics (JSON messages with JSON schema):
+
+| Topic | Content |
+|---|---|
+| `/car/live/<module>/<id>` | `{ value, unit, label }`, one topic per value |
+| `/car/faults` | module, code (`code_hex`), text, present, details |
+| `/car/modules` | module, label, state (`ok`, `faults`, `no_answer`, `error`), variant |
+| `/session` | start time, app version, vehicle, port, simulator flag |
+| `/log` | notices (`foxglove.Log`) |
+
+The files use JSON encoding, so `ros2 bag` can not read them (it needs CDR
+messages). A ROS compatible encoding is a later item.
 
 ## Tests
 

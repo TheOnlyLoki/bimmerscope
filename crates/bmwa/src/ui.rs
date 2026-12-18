@@ -66,6 +66,9 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
     if app.live.recorder.is_some() {
         spans.push(Span::styled(" ● REC", Style::new().fg(M_RED).bold()));
     }
+    if app.feed.recording() {
+        spans.push(Span::styled(" ● MCAP", Style::new().fg(M_RED).bold()));
+    }
     f.render_widget(Line::from(spans), area);
 
     let cable = match app.ports.iter().find(|p| p.is_ftdi()) {
@@ -115,7 +118,8 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             ("space", "add/remove"),
             ("←→", "module"),
             ("A", "back to main values"),
-            ("R", "record"),
+            ("R", "rec CSV"),
+            ("M", "rec MCAP"),
             ("1-4", "tabs"),
             ("q", "quit"),
         ],
@@ -125,7 +129,8 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             ("↑↓", "chart"),
             ("G", "overlay"),
             ("A", "all values"),
-            ("R", "record"),
+            ("R", "rec CSV"),
+            ("M", "rec MCAP"),
             ("1-4", "tabs"),
             ("q", "quit"),
         ],
@@ -1247,8 +1252,51 @@ fn draw_adapter(f: &mut Frame, area: Rect, app: &App) {
             Style::new().fg(DIM),
         ));
     }
+    lines.push(Line::default());
+    lines.extend(telemetry_lines(app));
     let widget = Paragraph::new(lines)
         .wrap(Wrap { trim: false })
         .block(pane(" Adapter ", false));
     f.render_widget(widget, area);
+}
+
+/// Recording and Foxglove state for the Adapter tab.
+fn telemetry_lines(app: &App) -> Vec<Line<'static>> {
+    let st = app.feed.status();
+    let mut lines = vec![Line::styled("Telemetry", Style::new().bold())];
+    if let Some(e) = &st.error {
+        lines.push(Line::styled(format!("  ✘ {e}"), Style::new().fg(WARN)));
+    }
+    match &st.mcap {
+        Some((path, size)) => lines.push(Line::from(vec![
+            Span::styled("  ● ", Style::new().fg(M_RED)),
+            Span::raw(format!("MCAP {} ({})", path.display(), format_size(*size))),
+        ])),
+        None => lines.push(Line::styled(
+            "  ○ MCAP not recording (--record, or M in Live data)",
+            Style::new().fg(DIM),
+        )),
+    }
+    match st.ws {
+        Some((addr, clients)) => lines.push(Line::from(vec![
+            Span::styled("  ● ", Style::new().fg(OK)),
+            Span::raw(format!(
+                "Foxglove ws://{addr}, {clients} client{} connected",
+                if clients == 1 { "" } else { "s" }
+            )),
+        ])),
+        None => lines.push(Line::styled(
+            "  ○ Foxglove live view off (--foxglove)",
+            Style::new().fg(DIM),
+        )),
+    }
+    lines
+}
+
+fn format_size(bytes: u64) -> String {
+    match bytes {
+        b if b >= 1 << 20 => format!("{:.1} MiB", b as f64 / f64::from(1 << 20)),
+        b if b >= 1 << 10 => format!("{:.1} KiB", b as f64 / 1024.0),
+        b => format!("{b} B"),
+    }
 }
