@@ -10,12 +10,18 @@
 //! `best::sim`).
 
 pub mod core;
+#[cfg(test)]
+mod fixtures;
 pub mod iface;
+#[cfg(test)]
+mod job_replay;
 pub mod link;
 #[cfg(test)]
 mod mock;
+pub mod replay;
 #[cfg(test)]
 mod tests;
+pub mod tlog;
 
 pub use iface::ObdInterface;
 pub use link::{Parity, SerialLink, SerialPortLink};

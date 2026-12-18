@@ -234,18 +234,45 @@ impl ObdCore {
         }
     }
 
-    pub fn log_str(&self, text: &str) {
-        let line = format!("[{:>10.3}] {}", self.now() as f64 / 1000.0, text);
+    /// Appends a line to the telegram log (format: see `tlog`). The first
+    /// line of every log is the version header.
+    fn push_log_line(&self, line: String) {
         let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+        if log.is_empty() {
+            log.push(crate::tlog::HEADER.to_string());
+        }
         if log.len() >= LOG_MAX {
-            log.remove(0);
+            log.remove(1);
         }
         log.push(line);
     }
 
+    /// Log line `[ms since the link opened] text`.
+    pub fn log_str(&self, text: &str) {
+        self.log_str_at(self.now(), text);
+    }
+
+    /// Like `log_str`, with an earlier time stamp (link time in µs).
+    fn log_str_at(&self, tick_us: i64, text: &str) {
+        self.push_log_line(format!("[{:>10.3}] {}", tick_us as f64 / 1000.0, text));
+    }
+
+    /// Meta line without time stamp: `# text`.
+    pub fn log_meta(&self, text: &str) {
+        self.push_log_line(format!("# {text}"));
+    }
+
     pub fn log_data(&self, data: &[u8], info: &str) {
+        self.log_str(&Self::data_text(data, info));
+    }
+
+    fn log_data_at(&self, tick_us: i64, data: &[u8], info: &str) {
+        self.log_str_at(tick_us, &Self::data_text(data, info));
+    }
+
+    fn data_text(data: &[u8], info: &str) -> String {
         let hex: Vec<String> = data.iter().map(|b| format!("{b:02X}")).collect();
-        self.log_str(&format!("{info}: {}", hex.join(" ")));
+        format!("{info}: {}", hex.join(" ")).trim_end().to_string()
     }
 
     // -----------------------------------------------------------------------
@@ -515,6 +542,12 @@ impl ObdCore {
         self.current_baud_rate = baud_rate;
         self.current_parity = parity;
         self.current_data_bits = data_bits;
+        self.log_str(&format!(
+            "Line: concept={concept:04X} baud={baud_rate} bits={data_bits} parity={} dtr={} rts={}",
+            parity.name(),
+            u8::from(state_dtr),
+            u8::from(state_rts)
+        ));
         Ok(())
     }
 
@@ -744,7 +777,7 @@ impl ObdCore {
             link.wait_rx(1);
         }
         if log_response {
-            self.log_data(&buf[offset..offset + rec_len], "Rec ");
+            self.log_data(&buf[offset..offset + rec_len], "Rec");
         }
         rec_len >= length
     }
@@ -766,6 +799,7 @@ impl ObdCore {
 
     /// C#: `SendWakeFastInit`: 25 ms break (K-line low), then 25 ms idle.
     pub fn send_wake_fast_init(&mut self, set_dtr: bool) -> bool {
+        self.log_str("Fast init");
         let Some(link) = self.link.as_mut() else {
             return false;
         };
@@ -923,11 +957,12 @@ impl ObdCore {
         rec: &mut [u8],
         enable_logging: bool,
     ) -> IfResult<()> {
-        if enable_logging {
-            self.log_data(send_buf, "Send");
-        }
         while self.within_ms(self.last_response_tick, self.par_regen_time) {
             self.sleep_ms(1);
+        }
+        if enable_logging {
+            // time stamp = time of the write: the replay times the answer from it
+            self.log_data(send_buf, "Send");
         }
         self.last_comm_tick = self.now();
         if !self.send_data_ibt(send_buf, self.par_send_set_dtr, self.par_interbyte_time) {
@@ -1017,6 +1052,7 @@ impl ObdCore {
                     }
                     return Err(ErrorCode::EDIABAS_IFH_0009);
                 }
+                let head_tick = self.now();
 
                 if (rec[0] & 0xC0) != 0x80 {
                     if enable_logging {
@@ -1048,7 +1084,8 @@ impl ObdCore {
                     false,
                 ) {
                     if enable_logging {
-                        self.log_data(&rec[..4], "*** Rec");
+                        // time stamp = arrival of the head, for the replay
+                        self.log_data_at(head_tick, &rec[..4], "*** Rec");
                         self.log_str(&format!("*** No tail received: Length={rec_length}"));
                     }
                     return Err(ErrorCode::EDIABAS_IFH_0009);
@@ -1233,9 +1270,10 @@ impl ObdCore {
                 self.log_str("*** No header received");
                 return Err(ErrorCode::EDIABAS_IFH_0009);
             }
+            let head_tick = self.now();
             let rec_length = tel_length_kwp2000s(&rec);
             if !self.receive_data(&mut rec, 4, rec_length - 3, tel_end, tel_end, false) {
-                self.log_data(&rec[..4], "*** Rec");
+                self.log_data_at(head_tick, &rec[..4], "*** Rec");
                 self.log_str(&format!("*** No tail received: Length={rec_length}"));
                 return Err(ErrorCode::EDIABAS_IFH_0009);
             }
@@ -1303,6 +1341,7 @@ impl ObdCore {
             self.log_str("*** No header received");
             return Err(ErrorCode::EDIABAS_IFH_0009);
         }
+        let head_tick = self.now();
 
         let rec_length = self.tel_length_ds2(&rec);
         if rec_length <= 0 {
@@ -1322,7 +1361,7 @@ impl ObdCore {
                 false,
             )
         {
-            self.log_data(&rec[..4], "*** Rec");
+            self.log_data_at(head_tick, &rec[..header_len], "*** Rec");
             self.log_str(&format!("*** No tail received: Length={rec_length}"));
             return Err(ErrorCode::EDIABAS_IFH_0009);
         }

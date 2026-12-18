@@ -1,0 +1,56 @@
+# bimmerscope telegram log v1
+; bimmerscope test fixture
+; BMW-FAST (concept 010F) over a K+DCAN cable: request, repeat, long answer, NR78, retries, error
+; made up, no BMW data. Regenerate: BMWA_REPLAY_UPDATE=1 cargo test -p obd --lib fixtures
+[  1000.000] Port fixture opened
+[  1000.000] CommParameter: 10F 1C200 4B0 0 14 2 1388 1
+[  1000.000] Line: concept=010F baud=115200 bits=8 parity=none dtr=1 rts=0
+[  1000.000] Repeats: 1
+[  1000.000] Request: 82 12 F1 1A 80
+[  1000.000] Start comm thread
+[  1000.000] Send: 82 12 F1 1A 80 1F
+[  1000.000] Echo: 82 12 F1 1A 80 1F
+[  1030.000] Resp: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  1030.000] Result: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  1030.000] Request: 82 12 F1 1A 80
+[  1030.000] Send: 82 12 F1 1A 80 1F
+[  1030.000] Echo: 82 12 F1 1A 80 1F
+[  1060.000] Resp: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  1060.000] Result: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  1060.000] Request: 83 12 F1 22 F1 90
+[  1060.000] Send: 83 12 F1 22 F1 90 29
+[  1060.000] Echo: 83 12 F1 22 F1 90 29
+[  1105.000] Resp: 80 F1 12 3F 62 F1 90 30 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 38 39 F3
+[  1105.000] Result: 80 F1 12 3F 62 F1 90 30 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36 37 38 39 F3
+[  1105.000] Request: 83 12 F1 22 F1 87
+[  1105.000] Send: 83 12 F1 22 F1 87 20
+[  1105.000] Echo: 83 12 F1 22 F1 87 20
+[  1120.000] Resp: 83 F1 12 7F 22 78 9F
+[  1120.000] NR78(12) added
+[  1520.000] Resp: 84 F1 12 62 F1 87 01 62
+[  1520.000] NR78(12) removed
+[  1520.000] Result: 84 F1 12 62 F1 87 01 62
+[  1520.000] Request: 82 12 F1 1A 80
+[  1520.000] Send: 82 12 F1 1A 80 1F
+[  1520.000] Echo: 82 12 F1 1A 80 1F
+[  2741.000] *** No header received
+[  2741.000] Send: 82 12 F1 1A 80 1F
+[  2741.000] Echo: 82 12 F1 1A 80 1F
+[  2766.000] Resp: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  2766.000] Result: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  2766.000] Request: 82 12 F1 1A 80
+[  2766.000] Send: 82 12 F1 1A 80 1F
+[  2766.000] Echo: 82 12 F1 1A 80 1F
+[  2796.000] Resp: 87 F1 12 5A 80 00 01 02 03 04 91
+[  2796.000] *** Checksum incorrect
+[  4017.000] Send: 82 12 F1 1A 80 1F
+[  4017.000] Echo: 82 12 F1 1A 80 1F
+[  4047.000] Resp: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  4047.000] Result: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  4047.000] Repeats: 0
+[  4047.000] Request: 82 12 F1 1A 80
+[  4047.000] Send: 82 12 F1 1A 80 1F
+[  4047.000] Echo: 82 12 F1 1A 80 1F
+[  5268.000] *** No header received
+[  5268.000] Result: error EDIABAS_IFH_0009
+[  5268.000] Stop comm thread

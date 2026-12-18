@@ -1,0 +1,47 @@
+# bimmerscope telegram log v1
+; bimmerscope test fixture
+; KWP2000 BMW (concept 010C): fast init, start communication, repeat, NR78, reconnect after a lost answer
+; made up, no BMW data. Regenerate: BMWA_REPLAY_UPDATE=1 cargo test -p obd --lib fixtures
+[  1000.000] Port fixture opened
+[  1000.000] CommParameter: 10C 28A0 3E8 0 14 0 2 1388 7D0 4 81 12 F1 3E 0 0 0 0 0 0 0 4 81 12 F1 81 0 0 0 0 0 0 0 1
+[  1000.000] Line: concept=010C baud=10400 bits=8 parity=none dtr=0 rts=0
+[  1000.000] Repeats: 1
+[  1000.000] Request: 82 12 F1 1A 80
+[  1000.000] Start comm thread
+[  1000.000] Send: 82 12 F1 1A 80 1F
+[  1000.000] Echo: 82 12 F1 1A 80 1F
+[  2021.000] *** No header received
+[  2021.000] Fast init
+[  2071.000] Send: 81 12 F1 81 05
+[  2071.000] Echo: 81 12 F1 81 05
+[  2096.000] Resp: 83 F1 12 C1 EF 8F C5
+[  2096.000] Send: 82 12 F1 1A 80 1F
+[  2096.000] Echo: 82 12 F1 1A 80 1F
+[  2126.000] Resp: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  2126.000] Result: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  2126.000] Request: 82 12 F1 1A 80
+[  2126.000] Send: 82 12 F1 1A 80 1F
+[  2126.000] Echo: 82 12 F1 1A 80 1F
+[  2156.000] Resp: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  2156.000] Result: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  2156.000] Request: 83 12 F1 22 F1 87
+[  2156.000] Send: 83 12 F1 22 F1 87 20
+[  2156.000] Echo: 83 12 F1 22 F1 87 20
+[  2171.000] Resp: 83 F1 12 7F 22 78 9F
+[  2171.000] NR78(12) added
+[  2571.000] Resp: 84 F1 12 62 F1 87 01 62
+[  2571.000] NR78(12) removed
+[  2571.000] Result: 84 F1 12 62 F1 87 01 62
+[  2571.000] Request: 82 12 F1 1A 80
+[  2571.000] Send: 82 12 F1 1A 80 1F
+[  2571.000] Echo: 82 12 F1 1A 80 1F
+[  3592.000] *** No header received
+[  3592.000] Fast init
+[  3642.000] Send: 81 12 F1 81 05
+[  3642.000] Echo: 81 12 F1 81 05
+[  3667.000] Resp: 83 F1 12 C1 EF 8F C5
+[  3667.000] Send: 82 12 F1 1A 80 1F
+[  3667.000] Echo: 82 12 F1 1A 80 1F
+[  3697.000] Resp: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  3697.000] Result: 87 F1 12 5A 80 00 01 02 03 04 6E
+[  3697.000] Stop comm thread

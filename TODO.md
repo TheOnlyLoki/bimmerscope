@@ -16,7 +16,7 @@ Open points, roughly in order. See also the README roadmap.
 ## Safety and tests (ideas from Ryun1/bimmer-bridge)
 
 - [x] CI check that no BMW files (`.prg`, `.grp`, `.ipo`, `.ips`, `.sim` from BMW, ISTA/INPA data) are committed
-- [ ] Replay tests from recorded car telegrams (E87 logs become regression tests for K-line timing and decoding)
+- [x] Replay tests from recorded car telegrams (E87 logs become regression tests for K-line timing and decoding)
 - [x] Telegram gate: judge every telegram before sending; `--read-only` mode (only identification, status and fault read services); latch after a refusal; read-only default for the ROS bridge
 - [ ] Census: which communication concepts and opcodes the SGBD files use (prioritise D-CAN, DS2)
 - [ ] Fuzzing for the SGBD parser and the BEST/2 interpreter

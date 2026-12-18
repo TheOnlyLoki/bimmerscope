@@ -85,6 +85,59 @@ The script prints `Send this file: car-logs/<time>.tar.gz`. Copy that file
 to the desktop PC (for example into `~/Projects/BMW_Analyzer/car-logs/`)
 and say so in the chat.
 
+## 4. Turn a car log into a replay test
+
+Every telegram log (`.tlog` format, described in `crates/obd/src/tlog.rs`) can be
+played back without the car. The test feeds the recorded cable answers, with
+their recorded timing, to the K-line code and checks that it sends the same
+telegrams, returns the same results and reads the answers at the same times.
+It catches changes in framing, timing and decoding.
+
+Where the logs come from:
+
+- `tools/car_test.sh` writes `car-logs/<time>/<sgbd>-<job>.telegrams` and
+  `<sgbd>-<job>.results.txt` for every job (the results file is what the job
+  returned in the car).
+- The app writes `~/.local/state/bmwa/telegrams-<number>.log` on exit.
+
+Add a log to your own replay set (the folder is yours, outside git):
+
+```bash
+mkdir -p ~/bmwa-replay
+cp car-logs/<time>/d_motor-IDENT.telegrams ~/bmwa-replay/e87-d_motor-ident.tlog
+cp car-logs/<time>/d_motor-IDENT.results.txt ~/bmwa-replay/e87-d_motor-ident.results.txt
+BMWA_REPLAY_DIR=~/bmwa-replay cargo test -p obd --test replay -- --nocapture
+```
+
+- Without ECU files only the protocol replay runs: the recorded requests go
+  through the interface, no BEST/2 jobs.
+- With `BMWA_ECU_DIR=~/ecu` the recorded jobs (`# job:` line, written by
+  `car_job`) run too, and their results must equal the `.results.txt` next to
+  the log. Without that file the job replay is skipped.
+  `BMWA_REPLAY_UPDATE=1` writes the results file from the replay (use it for
+  logs of the app, or after a change you checked by hand).
+- Logs of the app have no `# job:` line and run as protocol replay. Logs with
+  frequent mode (live data) are skipped.
+
+Do not commit these files, and do not post them: the IDENT answers contain the
+VIN, which is personal data. The logs in `crates/obd/tests/replay/` are made
+up (marked `; bimmerscope test fixture`) and are the only ones in git. They
+come from a mock ECU: `BMWA_REPLAY_UPDATE=1 cargo test -p obd --lib fixtures`
+rewrites them after a change of the log format.
+
+A log can also drive the app without a car:
+
+```bash
+cargo run -p obd --example tlog_to_sim -- ~/bmwa-replay/e87-d_motor-ident.tlog /tmp/e87.sim
+./target/release/bmwa --ecu-dir ~/ecu --sim /tmp/e87.sim
+```
+
+The sim file answers the recorded requests and nothing else. Requests that
+got no answer are left out.
+
+Limits: idle telegrams (tester present) and bytes the interface never read
+are not in the log. The bytes of one telegram arrive all at once in the replay.
+
 ## What errors mean
 
 | Seen | Meaning |

@@ -78,6 +78,12 @@ impl ObdInterface {
         lock(&self.core)
     }
 
+    /// Adds a `# text` meta line to the telegram log, e.g. `job: D_MOTOR IDENT`
+    /// (see the `tlog` module).
+    pub fn log_meta(&self, text: &str) {
+        lock(&self.core).log_meta(text);
+    }
+
     pub fn set_use_comm_thread(&mut self, enable: bool) {
         self.use_comm_thread = enable;
     }
@@ -276,8 +282,16 @@ impl Interface for ObdInterface {
         if request.len() > TRANS_BUFFER_SIZE {
             return Err(ErrorCode::EDIABAS_IFH_0031);
         }
+        lock(&self.core).log_data(request, "Request");
         self.start_comm_thread();
-        lock(&self.core).single_transmit(request)
+        let r = lock(&self.core).single_transmit(request);
+        let c = lock(&self.core);
+        match &r {
+            Ok(data) => c.log_data(data, "Result"),
+            Err(e) => c.log_str(&format!("Result: error {e:?}")),
+        }
+        drop(c);
+        r
     }
 
     fn transmit_frequent(&mut self, request: &[u8]) -> IfResult<()> {
@@ -366,7 +380,9 @@ impl Interface for ObdInterface {
     }
 
     fn set_comm_repeats(&mut self, repeats: u32) {
-        lock(&self.core).comm_repeats = repeats;
+        let mut c = lock(&self.core);
+        c.comm_repeats = repeats;
+        c.log_str(&format!("Repeats: {repeats}"));
     }
 
     fn key_bytes(&mut self) -> IfResult<Vec<u8>> {

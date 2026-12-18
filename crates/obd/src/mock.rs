@@ -4,6 +4,8 @@ use std::collections::VecDeque;
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use best::telegram::tel_length_bmw_fast;
+
 use crate::link::{Parity, SerialLink};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -25,6 +27,9 @@ pub struct Expect {
     pub replies: Vec<(u64, Vec<u8>)>,
 }
 
+/// Scripted ECU of `MockState::ecu`: request without checksum to answer.
+pub type EcuFn = Box<dyn FnMut(&[u8]) -> Option<Vec<u8>> + Send>;
+
 pub struct MockState {
     pub now: u64,
     /// Adapter echo (K-line loop back of the sent bytes).
@@ -35,6 +40,9 @@ pub struct MockState {
     /// Received bytes with arrival time (µs).
     pub rx: VecDeque<(u64, u8)>,
     pub expect: VecDeque<Expect>,
+    /// Answers BMW-FAST telegrams (request without checksum) while `expect`
+    /// is empty, 30 ms after the request.
+    pub ecu: Option<EcuFn>,
     pending: Vec<u8>,
     pub events: Vec<Ev>,
     /// Writes that did not match the expected request.
@@ -53,6 +61,7 @@ impl Mock {
             dsr: true,
             rx: VecDeque::new(),
             expect: VecDeque::new(),
+            ecu: None,
             pending: Vec::new(),
             events: Vec::new(),
             unexpected: Vec::new(),
@@ -155,6 +164,21 @@ impl SerialLink for Mock {
             st.corrupt_echo = false;
         }
         st.pending.extend_from_slice(data);
+        if st.expect.is_empty() && st.ecu.is_some() {
+            let total = tel_length_bmw_fast(&st.pending).map(|l| l + 1);
+            if let Some(total) = total.filter(|t| st.pending.len() >= *t) {
+                let request = st.pending[..total - 1].to_vec();
+                st.pending.clear();
+                let mut ecu = st.ecu.take().unwrap();
+                let answer = ecu(&request);
+                st.ecu = Some(ecu);
+                for b in answer.unwrap_or_default() {
+                    st.rx.push_back((now + 30_000, b));
+                }
+                st.rx.make_contiguous().sort_by_key(|(t, _)| *t);
+            }
+            return Ok(());
+        }
         let Some(front) = st.expect.front() else {
             return Ok(());
         };

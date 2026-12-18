@@ -14,6 +14,31 @@ pub enum Parity {
     Space,
 }
 
+impl Parity {
+    /// Name used in the telegram log (`Line:` entries).
+    pub fn name(self) -> &'static str {
+        match self {
+            Parity::None => "none",
+            Parity::Odd => "odd",
+            Parity::Even => "even",
+            Parity::Mark => "mark",
+            Parity::Space => "space",
+        }
+    }
+
+    /// Inverse of [`Parity::name`].
+    pub fn from_name(name: &str) -> Option<Parity> {
+        Some(match name {
+            "none" => Parity::None,
+            "odd" => Parity::Odd,
+            "even" => Parity::Even,
+            "mark" => Parity::Mark,
+            "space" => Parity::Space,
+            _ => return None,
+        })
+    }
+}
+
 /// One serial line plus a clock. All protocol timing goes through the
 /// clock, so a mock can simulate time.
 pub trait SerialLink: Send {

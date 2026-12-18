@@ -1,0 +1,40 @@
+# bimmerscope telegram log v1
+; bimmerscope test fixture
+; DS2 (concept 0006), 9600 baud even parity: request, repeat, two modules, retry, error
+; made up, no BMW data. Regenerate: BMWA_REPLAY_UPDATE=1 cargo test -p obd --lib fixtures
+[  1000.000] Port fixture opened
+[  1000.000] CommParameter: 6 2580 0 0 0 3E8 0 14
+[  1000.000] Line: concept=0006 baud=9600 bits=8 parity=even dtr=0 rts=0
+[  1000.000] Answer length: FFFF 0000
+[  1000.000] Repeats: 1
+[  1000.000] Request: 12 04 00
+[  1000.000] Start comm thread
+[  1000.000] Send: 12 04 00 16
+[  1000.000] Echo: 12 04 00 16
+[  1040.000] Resp: 12 07 A0 01 02 03 B5
+[  1040.000] Result: 12 07 A0 01 02 03 B5
+[  1040.000] Request: 12 04 00
+[  1040.000] Send: 12 04 00 16
+[  1040.000] Echo: 12 04 00 16
+[  1080.000] Resp: 12 07 A0 01 02 03 B5
+[  1080.000] Result: 12 07 A0 01 02 03 B5
+[  1080.000] Request: 44 03
+[  1080.000] Send: 44 03 47
+[  1080.000] Echo: 44 03 47
+[  1200.000] Resp: 44 0A A0 10 20 30 40 50 60 9E
+[  1200.000] Result: 44 0A A0 10 20 30 40 50 60 9E
+[  1200.000] Request: 12 04 00
+[  1200.000] Send: 12 04 00 16
+[  1200.000] Echo: 12 04 00 16
+[  2221.000] *** No header received
+[  2221.000] Send: 12 04 00 16
+[  2221.000] Echo: 12 04 00 16
+[  2261.000] Resp: 12 07 A0 01 02 03 B5
+[  2261.000] Result: 12 07 A0 01 02 03 B5
+[  2261.000] Repeats: 0
+[  2261.000] Request: 12 04 00
+[  2261.000] Send: 12 04 00 16
+[  2261.000] Echo: 12 04 00 16
+[  3282.000] *** No header received
+[  3282.000] Result: error EDIABAS_IFH_0009
+[  3282.000] Stop comm thread
