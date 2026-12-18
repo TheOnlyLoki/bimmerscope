@@ -42,7 +42,7 @@ Open points, roughly in order. See also the README roadmap.
 - [ ] rosbridge (websocket)
 - [x] `crates/telemetry`: MCAP recording and Foxglove WebSocket live view (JSON encoding, no ROS), example `fake_drive`, layout `docs/foxglove-layout.json`
 - [x] Wire `crates/telemetry` into `bmwa`: flags `--record` and `--foxglove`, log live samples, faults, module status and notices
-- [ ] Make `docs/foxglove-layout.json` match the topics `bmwa` writes (`/car/live/d_motor/coolant_temperature`, ...) instead of the `fake_drive` names
+- [x] Make `docs/foxglove-layout.json` match the topics `bmwa` writes (`/car/live/d_motor/coolant_temperature`, ...) instead of the `fake_drive` names
 - [ ] Drive recording: ROS compatible encoding (CDR) so `ros2 bag` can read the files, via the bridge; optional GPS
 - [ ] Check `docs/foxglove-layout.json` against a current Foxglove app (written from the layout format, not tested in the app)
 - [ ] MCP server so Claude can read faults and values (optional)

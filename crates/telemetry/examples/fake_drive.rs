@@ -114,7 +114,11 @@ fn run(t: &Telemetry, realtime: bool) -> Result<(), telemetry::Error> {
         sim: true,
     })?;
     t.log_notice(start, LogLevel::Info, "synthetic drive started")?;
-    for (module, label) in [("engine", "Engine"), ("dsc", "DSC"), ("kombi", "Cluster")] {
+    for (module, label) in [
+        ("d_motor", "Engine"),
+        ("d_dsc", "DSC"),
+        ("d_kombi", "Cluster"),
+    ] {
         t.log_module(&ModuleStatus {
             t: start,
             module: module.into(),
@@ -140,23 +144,29 @@ fn run(t: &Telemetry, realtime: bool) -> Result<(), telemetry::Error> {
             value,
         };
         t.log_samples(&[
-            mk("engine", "engine_speed", "Engine speed", "1/min", rpm(v)),
-            mk("dsc", "vehicle_speed", "Vehicle speed", "km/h", v),
+            mk("d_motor", "engine_speed", "Engine speed", "1/min", rpm(v)),
+            mk("d_motor", "vehicle_speed", "Vehicle speed", "km/h", v),
             mk(
-                "engine",
-                "coolant_temp",
+                "d_motor",
+                "coolant_temperature",
                 "Coolant temperature",
                 "degC",
                 coolant,
             ),
-            mk("engine", "battery_voltage", "Battery voltage", "V", battery),
+            mk(
+                "d_motor",
+                "battery_voltage",
+                "Battery voltage",
+                "V",
+                battery,
+            ),
         ])?;
 
         if !fault_logged && sec >= FAULT_AT {
             fault_logged = true;
             t.log_fault(&Fault {
                 t: now,
-                module: "engine".into(),
+                module: "d_motor".into(),
                 code: 0x2A81,
                 text: "Boost pressure: deviation".into(),
                 present: true,
@@ -167,7 +177,7 @@ fn run(t: &Telemetry, realtime: bool) -> Result<(), telemetry::Error> {
             })?;
             t.log_module(&ModuleStatus {
                 t: now,
-                module: "engine".into(),
+                module: "d_motor".into(),
                 label: "Engine".into(),
                 state: ModuleState::Faults(1),
                 variant: None,

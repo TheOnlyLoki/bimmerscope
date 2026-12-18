@@ -3,7 +3,7 @@
     "Plot!rpm": {
       "title": "Engine speed",
       "paths": [
-        { "value": "/car/live/engine/engine_speed.value", "enabled": true, "timestampMethod": "receiveTime" }
+        { "value": "/car/live/d_motor/engine_speed.value", "enabled": true, "timestampMethod": "receiveTime" }
       ],
       "showXAxisLabels": true,
       "showYAxisLabels": true,
@@ -16,7 +16,7 @@
     "Plot!speed": {
       "title": "Vehicle speed",
       "paths": [
-        { "value": "/car/live/dsc/vehicle_speed.value", "enabled": true, "timestampMethod": "receiveTime" }
+        { "value": "/car/live/d_motor/vehicle_speed.value", "enabled": true, "timestampMethod": "receiveTime" }
       ],
       "showXAxisLabels": true,
       "showYAxisLabels": true,
@@ -29,7 +29,7 @@
     "Plot!coolant": {
       "title": "Coolant temperature",
       "paths": [
-        { "value": "/car/live/engine/coolant_temp.value", "enabled": true, "timestampMethod": "receiveTime" }
+        { "value": "/car/live/d_motor/coolant_temperature.value", "enabled": true, "timestampMethod": "receiveTime" }
       ],
       "showXAxisLabels": true,
       "showYAxisLabels": true,
@@ -42,7 +42,7 @@
     "Plot!battery": {
       "title": "Battery voltage",
       "paths": [
-        { "value": "/car/live/engine/battery_voltage.value", "enabled": true, "timestampMethod": "receiveTime" }
+        { "value": "/car/live/d_motor/battery_voltage.value", "enabled": true, "timestampMethod": "receiveTime" }
       ],
       "showXAxisLabels": true,
       "showYAxisLabels": true,

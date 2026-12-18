@@ -164,8 +164,7 @@ Without these flags nothing is recorded and nothing listens on the network.
   visible to the whole network: use it only on a network you trust.
 - Topics use the group file name as module and the English label as id, for
   example `/car/live/d_motor/engine_speed`, `/car/live/d_motor/coolant_temperature`.
-  The layout file below was made for the example's names (`engine`,
-  `coolant_temp`); with bmwa edit the plot paths to match.
+  The example `fake_drive` and the layout file below use the same names.
 - Values only appear in the file while live data is running (Enter on the
   Live data tab). Faults appear after the scan and when you open a module.
 
