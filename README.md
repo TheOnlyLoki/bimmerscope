@@ -6,18 +6,9 @@ Plug in a K+DCAN USB cable, press `S`, and see which control units in your
 car have stored faults, in plain words. No Windows VM, no INPA, no
 cracked software.
 
-```
-▐███▌ BIMMERSCOPE  1 ECU files  2 Fault memory  3 Live data  4 Adapter       ● /dev/ttyUSB0
-╭──────────────────╮╭──────────────────────────────────────────────────────────────────╮
-│   [S] Scan car   ││Scan done: 14 found, 1 not answering.                             │
-╰──────────────────╯╰──────────────────────────────────────────────────────────────────╯
-╭ Modules (14) ──────────────────────────────╮╭ Park distance ─────────────────────────╮
-│Engine                   OK  Motor          ││╭─────────────────────────────── 0xE205 ╮│
-│Brakes DSC               OK  Bremsregelung  │││CAN-High, physical bus error          ││
-│Park distance            1 fault  Parkhilfe │││Not present now, but stored           ││
-│Navigation               OK  Navigation     ││╰──────────────────────────────────────╯│
- S  scan   ↑↓  module   PgUp/PgDn  faults   C  clear faults   1-4  tabs   q  quit
-```
+![Terminal demo: scan a simulated car, read and clear an engine fault, watch live engine data, check the adapter](docs/demo.gif)
+
+*The demo above runs `bmwa --demo`: a simulated car, no cable and no BMW files.*
 
 > **Status: early.** Works against recorded car data (EdiabasLib `.sim` files)
 > and matches EdiabasLib output job for job. First tests on a real car (E87,
@@ -85,6 +76,31 @@ Options:
 | `--port` | `BMWA_PORT` | Serial port of the cable. Default: first FTDI cable found |
 | `--sim` | `BMWA_SIM_FILE` | Use an EdiabasLib `.sim` file instead of a car |
 | `--read-only` | | Only send reading requests. Clearing faults is disabled |
+| `--demo` | `BMWA_DEMO` | Run against a simulated car and a made-up cable. Needs no ECU files, never touches your settings |
+
+### Try it without a car
+
+```bash
+cargo run --release -p bmwa -- --demo
+```
+
+`--demo` builds a synthetic car (engine, brakes, airbag, cluster, climate,
+lights, park distance) in a temp folder, with a few invented faults and live
+engine values that move. Scan it, clear its faults, open Live data. The header
+shows `DEMO`. It does not read or write `~/.config/bmwa`, does not look at your
+USB devices and sends nothing anywhere. All of it is made up in `crates/testkit`;
+no BMW data is involved.
+
+The animation at the top is recorded from this mode with
+[VHS](https://github.com/charmbracelet/vhs) (needs `vhs`, `ttyd` and `ffmpeg`).
+To regenerate `docs/demo.gif` from the repository root:
+
+```bash
+vhs docs/demo.tape
+```
+
+The tape builds the release binary first, then runs `bmwa --demo` in a neutral
+shell. The size, theme and key presses are in `docs/demo.tape`.
 
 ### Cable setup (Linux)
 
