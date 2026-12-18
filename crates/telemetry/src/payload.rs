@@ -84,14 +84,14 @@ pub fn rfc3339(t: SystemTime) -> String {
     )
 }
 
-/// `{ value, unit, label }`. Non finite values become `null`.
+/// `{ value, unit, label }`. Non finite values leave `value` out.
 pub fn live_json(s: &Sample) -> Value {
     let value = if s.value.is_finite() {
         json!(s.value)
     } else {
         Value::Null
     };
-    json!({ "value": value, "unit": s.unit, "label": s.label })
+    without_nulls(json!({ "value": value, "unit": s.unit, "label": s.label }))
 }
 
 pub fn fault_json(f: &Fault) -> Value {
@@ -114,25 +114,25 @@ pub fn module_json(m: &ModuleStatus) -> Value {
         ModuleState::NoAnswer => ("no_answer", 0, Value::Null),
         ModuleState::Error(e) => ("error", 0, json!(e)),
     };
-    json!({
+    without_nulls(json!({
         "module": m.module,
         "label": m.label,
         "state": state,
         "fault_count": count,
         "error": error,
         "variant": m.variant,
-    })
+    }))
 }
 
 pub fn session_json(s: &SessionInfo) -> Value {
-    json!({
+    without_nulls(json!({
         "started": time_obj(s.started),
         "started_iso": rfc3339(s.started),
         "app_version": s.app_version,
         "vehicle": s.vehicle,
         "port": s.port,
         "sim": s.sim,
-    })
+    }))
 }
 
 pub fn log_json(t: SystemTime, level: LogLevel, message: &str) -> Value {
@@ -146,9 +146,19 @@ pub fn log_json(t: SystemTime, level: LogLevel, message: &str) -> Value {
     })
 }
 
+/// Drops `null` fields of a top-level object (see [`schema_json`]).
+fn without_nulls(mut v: Value) -> Value {
+    if let Value::Object(map) = &mut v {
+        map.retain(|_, x| !x.is_null());
+    }
+    v
+}
+
 /// JSON schema for a topic's schema name.
 pub fn schema_json(name: &str) -> Value {
-    let nullable_string = json!({ "type": ["string", "null"] });
+    // Optional fields are left out instead of sent as `null`: Lichtblick (and
+    // older Foxglove) cannot parse union types like `["string", "null"]`.
+    let optional_string = json!({ "type": "string" });
     let time = json!({
         "type": "object",
         "properties": { "sec": { "type": "integer" }, "nsec": { "type": "integer" } },
@@ -158,7 +168,7 @@ pub fn schema_json(name: &str) -> Value {
             "title": SCHEMA_LIVE,
             "type": "object",
             "properties": {
-                "value": { "type": ["number", "null"] },
+                "value": { "type": "number" },
                 "unit": { "type": "string" },
                 "label": { "type": "string" },
             },
@@ -192,8 +202,8 @@ pub fn schema_json(name: &str) -> Value {
                 "label": { "type": "string" },
                 "state": { "type": "string", "enum": ["ok", "faults", "no_answer", "error"] },
                 "fault_count": { "type": "integer" },
-                "error": nullable_string,
-                "variant": nullable_string,
+                "error": optional_string,
+                "variant": optional_string,
             },
         }),
         SCHEMA_SESSION => json!({
@@ -203,8 +213,8 @@ pub fn schema_json(name: &str) -> Value {
                 "started": time,
                 "started_iso": { "type": "string" },
                 "app_version": { "type": "string" },
-                "vehicle": nullable_string,
-                "port": nullable_string,
+                "vehicle": optional_string,
+                "port": optional_string,
                 "sim": { "type": "boolean" },
             },
         }),
@@ -234,6 +244,57 @@ mod tests {
 
     fn at(secs: u64) -> SystemTime {
         UNIX_EPOCH + Duration::from_secs(secs)
+    }
+
+    /// Lichtblick rejects union types (`"type": [...]`); every schema field
+    /// must have exactly one type.
+    #[test]
+    fn schemas_have_no_union_types() {
+        fn check(v: &Value, path: &str) {
+            match v {
+                Value::Object(map) => {
+                    if let Some(t) = map.get("type") {
+                        assert!(t.is_string(), "{path}: type must be a string, got {t}");
+                    }
+                    for (k, x) in map {
+                        check(x, &format!("{path}.{k}"));
+                    }
+                }
+                Value::Array(items) => items.iter().for_each(|x| check(x, path)),
+                _ => {}
+            }
+        }
+        for name in [
+            SCHEMA_LIVE,
+            SCHEMA_FAULT,
+            SCHEMA_MODULE,
+            SCHEMA_SESSION,
+            SCHEMA_LOG,
+        ] {
+            check(&schema_json(name), name);
+        }
+    }
+
+    #[test]
+    fn missing_values_are_left_out() {
+        let m = ModuleStatus {
+            t: at(1),
+            module: "d_motor".into(),
+            label: "Engine".into(),
+            state: ModuleState::Ok,
+            variant: None,
+        };
+        let v = module_json(&m);
+        assert!(v.get("error").is_none() && v.get("variant").is_none());
+        let s = Sample {
+            t: at(1),
+            module: "d_motor".into(),
+            id: "x".into(),
+            label: "X".into(),
+            unit: "V".into(),
+            value: f64::NAN,
+        };
+        assert!(live_json(&s).get("value").is_none());
     }
 
     #[test]
