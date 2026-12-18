@@ -1,0 +1,87 @@
+{
+  "configById": {
+    "Plot!rpm": {
+      "title": "Engine speed",
+      "paths": [
+        { "value": "/car/live/engine/engine_speed.value", "enabled": true, "timestampMethod": "receiveTime" }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "minYValue": 0,
+      "maxYValue": 6000
+    },
+    "Plot!speed": {
+      "title": "Vehicle speed",
+      "paths": [
+        { "value": "/car/live/dsc/vehicle_speed.value", "enabled": true, "timestampMethod": "receiveTime" }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "minYValue": 0,
+      "maxYValue": 200
+    },
+    "Plot!coolant": {
+      "title": "Coolant temperature",
+      "paths": [
+        { "value": "/car/live/engine/coolant_temp.value", "enabled": true, "timestampMethod": "receiveTime" }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "minYValue": 0,
+      "maxYValue": 120
+    },
+    "Plot!battery": {
+      "title": "Battery voltage",
+      "paths": [
+        { "value": "/car/live/engine/battery_voltage.value", "enabled": true, "timestampMethod": "receiveTime" }
+      ],
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "showLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "minYValue": 10,
+      "maxYValue": 15
+    },
+    "RawMessages!faults": {
+      "topicPath": "/car/faults",
+      "diffTopicPath": "",
+      "diffMethod": "custom",
+      "diffEnabled": false,
+      "showFullMessageForDiff": false
+    },
+    "Log!notices": {
+      "searchTerms": [],
+      "minLogLevel": 1,
+      "topicToRender": "/log"
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": { "speed": 1 },
+  "layout": {
+    "direction": "row",
+    "splitPercentage": 66,
+    "first": {
+      "direction": "column",
+      "splitPercentage": 50,
+      "first": { "direction": "row", "splitPercentage": 50, "first": "Plot!rpm", "second": "Plot!speed" },
+      "second": { "direction": "row", "splitPercentage": 50, "first": "Plot!coolant", "second": "Plot!battery" }
+    },
+    "second": {
+      "direction": "column",
+      "splitPercentage": 60,
+      "first": "RawMessages!faults",
+      "second": "Log!notices"
+    }
+  }
+}
