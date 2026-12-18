@@ -77,6 +77,8 @@ pub struct App {
     /// Tab follows the cable (switches to Fault memory) until the user picks a tab.
     tab_auto: bool,
     had_ftdi: bool,
+    /// Started with `--demo`: a simulated car and a made-up cable.
+    pub demo: bool,
 
     pub worker: Worker,
     /// Started with `--read-only`: clearing faults is disabled.
@@ -97,8 +99,14 @@ impl App {
         index_rx: Receiver<Update>,
         worker: Worker,
         read_only: bool,
+        demo: bool,
     ) -> Self {
-        let ports = cable::scan();
+        // The demo shows a made-up cable and never looks at the real USB devices.
+        let ports = if demo {
+            cable::demo_ports()
+        } else {
+            cable::scan()
+        };
         let had_ftdi = ports.iter().any(Port::is_ftdi);
         let mut app = Self {
             ecu_dir,
@@ -120,6 +128,7 @@ impl App {
             last_scan: Instant::now(),
             tab_auto: true,
             had_ftdi,
+            demo,
             worker,
             read_only,
             memory: FaultMemory::default(),
@@ -150,7 +159,7 @@ impl App {
         if changed && !self.filter.is_empty() {
             self.refilter();
         }
-        if self.last_scan.elapsed() >= CABLE_RESCAN {
+        if !self.demo && self.last_scan.elapsed() >= CABLE_RESCAN {
             self.ports = cable::scan();
             self.last_scan = Instant::now();
         }
@@ -474,6 +483,10 @@ impl App {
     }
 
     fn toggle_recording(&mut self) {
+        if self.demo {
+            self.live.notice = Some("Recording is off in demo mode.".into());
+            return;
+        }
         if let Some(rec) = self.live.stop_recording() {
             self.live.notice = Some(rec.message());
             return;
