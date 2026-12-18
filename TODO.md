@@ -40,7 +40,10 @@ Open points, roughly in order. See also the README roadmap.
 
 - [ ] ROS 2 bridge `bmwa-ros` (Jazzy, `r2r`): `/car/diagnostics`, live values, scan/read services
 - [ ] rosbridge (websocket)
-- [ ] Drive recording for later analysis: rosbag2 (MCAP) via the bridge, and direct MCAP recording in `bmwa` without ROS (opens in Foxglove); faults, live values, optional GPS
+- [x] `crates/telemetry`: MCAP recording and Foxglove WebSocket live view (JSON encoding, no ROS), example `fake_drive`, layout `docs/foxglove-layout.json`
+- [ ] Wire `crates/telemetry` into `bmwa`: flags `--record` and `--foxglove`, log live samples, faults, module status and notices
+- [ ] Drive recording: ROS compatible encoding (CDR) so `ros2 bag` can read the files, via the bridge; optional GPS
+- [ ] Check `docs/foxglove-layout.json` against a current Foxglove app (written from the layout format, not tested in the app)
 - [ ] MCP server so Claude can read faults and values (optional)
 - [ ] Install packages: Homebrew formula, Linux tarballs
 

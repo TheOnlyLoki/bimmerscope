@@ -42,6 +42,7 @@ bimmerscope has its own implementation of that stack:
 | `crates/best` | BEST/2 interpreter: runs jobs from the bytecode, all 184 opcodes |
 | `crates/obd` | Serial transport for K+DCAN cables: DS2, KWP2000, BMW-FAST, 5-baud and fast init |
 | `crates/diag` | Diagnosis worker for front ends (scan, faults, live data) and the safety gate that blocks writing requests |
+| `crates/telemetry` | Records car data to MCAP files, serves it live to Foxglove |
 | `crates/bmwa` | The terminal app |
 
 The design follows [EdiabasLib](https://github.com/uholeschak/ediabaslib) by
@@ -121,6 +122,53 @@ For debugging, run one job and see the raw telegrams:
 ```bash
 cargo run -p obd --example car_job -- /path/to/ecu /dev/ttyUSB0 d_motor IDENT
 ```
+
+## Recording and live view (Foxglove)
+
+`crates/telemetry` writes live values, faults and module status to an
+[MCAP](https://mcap.dev) file and can serve the same data over the Foxglove
+WebSocket protocol. You analyse a drive in [Foxglove](https://foxglove.dev)
+with plots and tables, live or afterwards. **No ROS needed.**
+
+> The crate is standalone for now. `bmwa` will get the flags `--record`
+> (write an MCAP file to `~/.local/state/bmwa/drive-<time>.mcap`) and
+> `--foxglove` (serve ws://127.0.0.1:8765) when it is wired in.
+
+Try it without a car. The example drives 60 seconds of fake data (engine
+speed, vehicle speed, coolant, battery, one fault after 30 s):
+
+```bash
+# record to a file
+cargo run -p telemetry --example fake_drive -- --mcap /tmp/fake.mcap
+# serve live (waits for Foxglove to connect, then plays in real time)
+cargo run -p telemetry --example fake_drive -- --ws 127.0.0.1:8765 --realtime
+```
+
+**Open a recording:** start the Foxglove app or open <https://app.foxglove.dev>,
+choose "Open local file" and pick the `.mcap` file.
+
+**Connect live:** in Foxglove choose "Open connection", then "Foxglove
+WebSocket", URL `ws://127.0.0.1:8765`. The server speaks plain `ws://`
+without TLS. If your browser blocks that from the web app, use the desktop
+app.
+
+**Layout:** in Foxglove open the layouts menu, "Import from file...", and pick
+`docs/foxglove-layout.json`. It has plots for engine speed, vehicle speed,
+coolant and battery, a fault list and a log panel. Plot paths look like
+`/car/live/engine/engine_speed.value`.
+
+Topics (JSON messages with JSON schema):
+
+| Topic | Content |
+|---|---|
+| `/car/live/<module>/<id>` | `{ value, unit, label }`, one topic per value |
+| `/car/faults` | module, code (`code_hex`), text, present, details |
+| `/car/modules` | module, label, state (`ok`, `faults`, `no_answer`, `error`), variant |
+| `/session` | start time, app version, vehicle, port, simulator flag |
+| `/log` | notices (`foxglove.Log`) |
+
+The files use JSON encoding, so `ros2 bag` can not read them (it needs CDR
+messages). A ROS compatible encoding is a later item.
 
 ## Tests
 
