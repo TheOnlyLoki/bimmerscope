@@ -6,3 +6,6 @@ edition = "2024"
 [dependencies]
 encoding_rs = "0.8.44"
 thiserror = "2.0.21"
+
+[dev-dependencies]
+proptest = "1.12.0"
