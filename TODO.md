@@ -40,6 +40,7 @@ Open points, roughly in order. See also the README roadmap.
 
 - [ ] ROS 2 bridge `bmwa-ros` (Jazzy, `r2r`): `/car/diagnostics`, live values, scan/read services
 - [ ] rosbridge (websocket)
+- [ ] Drive recording for later analysis: rosbag2 (MCAP) via the bridge, and direct MCAP recording in `bmwa` without ROS (opens in Foxglove); faults, live values, optional GPS
 - [ ] MCP server so Claude can read faults and values (optional)
 - [ ] Install packages: Homebrew formula, Linux tarballs
 
