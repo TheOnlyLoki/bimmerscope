@@ -1610,6 +1610,7 @@ version = "0.1.0"
 dependencies = [
  "encoding_rs",
  "proptest",
+ "testkit",
  "thiserror 2.0.21",
 ]
 
