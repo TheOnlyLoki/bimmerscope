@@ -59,7 +59,9 @@ tools/check-no-bmw-files.sh
 ## Git
 
 - Conventional Commits (`feat(diag): ...`, `fix(obd): ...`, `test(best): ...`, `docs: ...`, `ci: ...`).
-- Small, logical commits. Feature work on a branch (`feat/<name>`), `main` must stay green.
+- Code changes (features, fixes, tests, CI) go on a branch (`feat/<name>`, `fix/<name>`, `test/<name>`, `ci/<name>`) and into `main` through a pull request. The description says what changed, how it was tested and what was not tested. CI must be green before merging.
+- Small doc or rule edits (README, TODO.md, CLAUDE.md, docs/) may go straight to `main`.
+- Small, logical commits. Rebase the branch on `main` before opening the pull request. `main` must stay green.
 - Tick or add items in `TODO.md` with the change that does them.
 
 ## Working as an agent
