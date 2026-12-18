@@ -44,7 +44,7 @@ for f in "$@"; do
     esac
 
     # b) EDIABAS SGBD magic, checked by content
-    if [ -f "$f" ] && [ "$(head -c 15 "$f" 2>/dev/null)" = '@EDIABAS OBJECT' ]; then
+    if [ -f "$f" ] && [ "$(head -c 15 "$f" 2>/dev/null | tr -d '\000')" = '@EDIABAS OBJECT' ]; then
         echo "BMW file: $f: EDIABAS SGBD content (@EDIABAS OBJECT)" >&2
         bad=$((bad + 1))
     fi
