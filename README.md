@@ -112,6 +112,8 @@ cargo run -p obd --example car_job -- /path/to/ecu /dev/ttyUSB0 d_motor IDENT
 cargo test --workspace
 ```
 
+How the tests are organised, the env-gated and replay tests, and coverage: see [docs/testing.md](docs/testing.md).
+
 Extra tests run when you point them at your files:
 
 ```bash

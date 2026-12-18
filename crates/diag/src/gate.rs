@@ -1285,3 +1285,107 @@ mod tests {
         assert_eq!(seen.borrow().transmitted.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod props {
+    use super::*;
+    use proptest::prelude::*;
+
+    const KWP_BMW: u32 = 0x010C;
+    const KWP_S: u32 = 0x010D;
+    const FAST: u32 = 0x010F;
+
+    /// Services that write, clear, reset, unlock or change the ECU.
+    /// None of them is on the read-only allow list.
+    const WRITING_SIDS: &[u8] = &[0x11, 0x14, 0x27, 0x2E, 0x31, 0x34, 0x35, 0x36, 0x37, 0x3B];
+
+    fn any_mode() -> impl Strategy<Value = Mode> {
+        prop_oneof![Just(Mode::ReadOnly), Just(Mode::ReadAndClear)]
+    }
+
+    fn any_class() -> impl Strategy<Value = JobClass> {
+        prop_oneof![Just(JobClass::Read), Just(JobClass::Clear)]
+    }
+
+    /// Any comm concept, biased towards the ones the gate knows.
+    fn any_concept() -> impl Strategy<Value = Option<u32>> {
+        prop::option::of(prop_oneof![
+            any::<u32>(),
+            Just(KWP_BMW),
+            Just(KWP_S),
+            Just(FAST),
+            Just(0x0110),
+            Just(0x0006),
+        ])
+    }
+
+    fn any_ctx() -> impl Strategy<Value = Option<(String, JobClass)>> {
+        prop::option::of((any::<String>(), any_class()))
+    }
+
+    /// BMW-FAST / KWP2000 BMW style telegram: format byte carries the length.
+    fn fast_telegram(sid: u8, rest: &[u8]) -> Vec<u8> {
+        let len = 1 + rest.len() as u8; // rest is at most 40 bytes
+        let mut t = vec![0x80 | len, 0x12, 0xF1, sid];
+        t.extend_from_slice(rest);
+        t
+    }
+
+    /// KWP2000 standard telegram: length byte at position 3.
+    fn kwp_s_telegram(sid: u8, rest: &[u8]) -> Vec<u8> {
+        let len = 1 + rest.len() as u8;
+        let mut t = vec![0x80, 0x12, 0xF1, len, sid];
+        t.extend_from_slice(rest);
+        t
+    }
+
+    proptest! {
+        #[test]
+        fn judge_arbitrary_input_never_panics(
+            mode in any_mode(),
+            ctx in any_ctx(),
+            concept in any_concept(),
+            tel in proptest::collection::vec(any::<u8>(), 0..64),
+        ) {
+            let ctx = ctx.as_ref().map(|(job, class)| (job.as_str(), *class));
+            let _ = judge(mode, ctx, concept, &tel);
+        }
+
+        #[test]
+        fn read_only_refuses_writing_services_on_kwp_concepts(
+            sid in prop::sample::select(WRITING_SIDS.to_vec()),
+            rest in proptest::collection::vec(any::<u8>(), 0..=40),
+            concept in prop::sample::select(vec![KWP_BMW, KWP_S, FAST]),
+            ctx in any_ctx(),
+        ) {
+            let tel = if concept == KWP_S {
+                kwp_s_telegram(sid, &rest)
+            } else {
+                fast_telegram(sid, &rest)
+            };
+            let ctx = ctx.as_ref().map(|(job, class)| (job.as_str(), *class));
+            prop_assert!(
+                judge(Mode::ReadOnly, ctx, Some(concept), &tel).is_err(),
+                "sid {sid:#04X} concept {concept:#06X} {tel:02X?}"
+            );
+        }
+
+        #[test]
+        fn read_only_refuses_security_and_session_sids_on_kwp_concepts(
+            sid in prop_oneof![Just(0x27u8), Just(0x31u8), 0x34u8..=0x37u8],
+            rest in proptest::collection::vec(any::<u8>(), 0..=40),
+            concept in prop::sample::select(vec![KWP_BMW, KWP_S, FAST]),
+        ) {
+            let tel = if concept == KWP_S {
+                kwp_s_telegram(sid, &rest)
+            } else {
+                fast_telegram(sid, &rest)
+            };
+            prop_assert!(
+                judge(Mode::ReadOnly, Some(("FS_LESEN", JobClass::Read)), Some(concept), &tel)
+                    .is_err(),
+                "sid {sid:#04X} concept {concept:#06X}"
+            );
+        }
+    }
+}
