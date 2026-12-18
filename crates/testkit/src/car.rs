@@ -111,7 +111,8 @@ impl LiveSample {
         self.throttle_raw as f64 * 0.5
     }
 
-    fn data(&self) -> Vec<u8> {
+    /// Answer data of STATUS_MESSWERTE.
+    pub fn data(&self) -> Vec<u8> {
         let r = self.rpm_raw.to_be_bytes();
         vec![
             0x61,
@@ -165,6 +166,10 @@ pub struct ModuleSpec {
     /// Byte in the IDENTIFIKATION answer that selects the variant.
     pub variant_id: u8,
     pub faults: Vec<FaultSpec>,
+    /// What the fault memory holds after a clear, for scripted interfaces
+    /// (the plain simulation answers `faults` for ever). Their texts are in the
+    /// fault table.
+    pub faults_after_clear: Vec<FaultSpec>,
     /// False: the module is in the car's file set but never answers.
     pub answers: bool,
     /// The module answers a clear request with a negative response.
@@ -186,6 +191,7 @@ impl ModuleSpec {
             address,
             variant_id,
             faults: Vec::new(),
+            faults_after_clear: Vec::new(),
             answers: true,
             rejects_clear: false,
             writes_on_read: false,
@@ -224,6 +230,12 @@ impl ModuleSpec {
         self
     }
 
+    /// A fault that is present again after the memory was cleared.
+    pub fn fault_after_clear(mut self, f: FaultSpec) -> Self {
+        self.faults_after_clear.push(f);
+        self
+    }
+
     pub fn silent(mut self) -> Self {
         self.answers = false;
         self
@@ -249,13 +261,18 @@ impl ModuleSpec {
     }
 
     fn fault_reply(&self) -> Vec<u8> {
-        let mut d = vec![0x58, self.faults.len() as u8];
-        for f in &self.faults {
-            d.extend(f.code.to_be_bytes());
-            d.push(f.status);
-        }
-        d
+        fault_data(&self.faults)
     }
+}
+
+/// Answer data of FS_LESEN for these faults.
+pub fn fault_data(faults: &[FaultSpec]) -> Vec<u8> {
+    let mut d = vec![0x58, faults.len() as u8];
+    for f in faults {
+        d.extend(f.code.to_be_bytes());
+        d.push(f.status);
+    }
+    d
 }
 
 pub struct CarBuilder {
@@ -265,6 +282,11 @@ pub struct CarBuilder {
 impl CarBuilder {
     pub fn module(mut self, m: ModuleSpec) -> Self {
         self.modules.push(m);
+        self
+    }
+
+    pub fn modules(mut self, list: impl IntoIterator<Item = ModuleSpec>) -> Self {
+        self.modules.extend(list);
         self
     }
 
@@ -539,6 +561,7 @@ fn fault_rows(m: &ModuleSpec) -> Vec<Vec<String>> {
     let mut rows: Vec<Vec<String>> = m
         .faults
         .iter()
+        .chain(&m.faults_after_clear)
         .filter_map(|f| {
             f.texts.as_ref().map(|t| {
                 vec![
