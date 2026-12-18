@@ -118,6 +118,7 @@ version = "0.1.0"
 dependencies = [
  "encoding_rs",
  "sgbd",
+ "testkit",
  "thiserror 2.0.21",
 ]
 
@@ -517,6 +518,7 @@ dependencies = [
  "best",
  "proptest",
  "sgbd",
+ "testkit",
 ]
 
 [[package]]
@@ -1610,6 +1612,7 @@ version = "0.1.0"
 dependencies = [
  "encoding_rs",
  "proptest",
+ "testkit",
  "thiserror 2.0.21",
 ]
 
@@ -1851,6 +1854,15 @@ dependencies = [
  "wezterm-dynamic",
  "wezterm-input-types",
  "winapi",
+]
+
+[[package]]
+name = "testkit"
+version = "0.1.0"
+dependencies = [
+ "best",
+ "encoding_rs",
+ "sgbd",
 ]
 
 [[package]]
