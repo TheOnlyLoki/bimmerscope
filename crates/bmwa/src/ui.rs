@@ -57,6 +57,12 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
             Span::styled(label, Style::new().fg(DIM))
         });
     }
+    if app.demo {
+        spans.push(Span::styled(
+            " DEMO ",
+            Style::new().fg(Color::Black).bg(WARN).bold(),
+        ));
+    }
     if app.live.recorder.is_some() {
         spans.push(Span::styled(" ● REC", Style::new().fg(M_RED).bold()));
     }
@@ -218,10 +224,14 @@ fn draw_files(f: &mut Frame, area: Rect, app: &mut App) {
         )),
         Span::styled(indexing, Style::new().fg(WARN)),
     ]);
-    let block = pane(title, app.focus == Focus::Files).title_bottom(Line::styled(
-        format!(" {} ", app.ecu_dir.display()),
-        Style::new().fg(DIM),
-    ));
+    // The demo car's files are in a temp dir; its name means nothing to the user.
+    let place = if app.demo {
+        "demo car (synthetic files)".to_string()
+    } else {
+        app.ecu_dir.display().to_string()
+    };
+    let block = pane(title, app.focus == Focus::Files)
+        .title_bottom(Line::styled(format!(" {place} "), Style::new().fg(DIM)));
     let widget = List::new(items).block(block).highlight_style(highlight());
     f.render_stateful_widget(widget, list, &mut app.file_state);
 }
@@ -1222,14 +1232,21 @@ fn draw_adapter(f: &mut Frame, area: Rect, app: &App) {
         }
         lines.push(Line::default());
     }
-    lines.push(Line::styled(
-        "Car: E87 (pre-LCI, 2006) talks K-line. Set the cable's switch to K-line if it has one.",
-        Style::new().fg(DIM),
-    ));
-    lines.push(Line::styled(
-        "The K-line side is powered by OBD pin 16, so echo tests need the car.",
-        Style::new().fg(DIM),
-    ));
+    if app.demo {
+        lines.push(Line::styled(
+            "Demo mode: simulated car and cable. Nothing is sent to a real adapter.",
+            Style::new().fg(WARN),
+        ));
+    } else {
+        lines.push(Line::styled(
+            "Car: E87 (pre-LCI, 2006) talks K-line. Set the cable's switch to K-line if it has one.",
+            Style::new().fg(DIM),
+        ));
+        lines.push(Line::styled(
+            "The K-line side is powered by OBD pin 16, so echo tests need the car.",
+            Style::new().fg(DIM),
+        ));
+    }
     let widget = Paragraph::new(lines)
         .wrap(Wrap { trim: false })
         .block(pane(" Adapter ", false));

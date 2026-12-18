@@ -31,6 +31,10 @@ struct Args {
     /// Never send anything but reading requests. Clearing faults is disabled.
     #[arg(long)]
     read_only: bool,
+    /// Run against a simulated car and a made-up cable. Needs no ECU files, no
+    /// adapter, and never reads or writes your settings.
+    #[arg(long, env = "BMWA_DEMO")]
+    demo: bool,
 }
 
 /// Telegram log of the cable interface, written to a file on exit.
@@ -74,14 +78,19 @@ fn make_interface(args: &Args) -> Option<Box<dyn best::Interface>> {
     Some(Box::new(iface))
 }
 
+/// Builds the diagnostic interface on the worker's thread.
+type MakeInterface = Box<dyn FnOnce() -> Option<Box<dyn best::Interface>> + Send>;
+
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
-    if let Some(sim) = &args.sim {
+    if let Some(sim) = args.sim.as_ref().filter(|_| !args.demo) {
         std::fs::metadata(sim).with_context(|| format!("sim file {}", sim.display()))?;
     }
-    let (ecu_dir, given) = match args.ecu_dir.clone() {
-        Some(dir) => (dir, true),
-        None => match config::load_ecu_dir() {
+    let demo = args.demo.then(testkit::demo::Demo::new);
+    let (ecu_dir, given) = match (&demo, args.ecu_dir.clone()) {
+        (Some(demo), _) => (demo.dir().to_path_buf(), false),
+        (None, Some(dir)) => (dir, true),
+        (None, None) => match config::load_ecu_dir() {
             Some(dir) => (dir, false),
             None => {
                 eprintln!("No ECU files folder set. Run once with: bmwa --ecu-dir /path/to/ecu");
@@ -99,13 +108,16 @@ fn main() -> anyhow::Result<()> {
     } else {
         diag::Mode::ReadAndClear
     };
-    let make = {
-        let args = args.clone();
-        move || make_interface(&args)
+    let make: MakeInterface = match &demo {
+        Some(demo) => Box::new(demo.interface_factory()),
+        None => {
+            let args = args.clone();
+            Box::new(move || make_interface(&args))
+        }
     };
     let worker = diag::spawn(ecu_dir.clone(), make, diag::Options { mode });
-    let mut app = app::App::new(ecu_dir, files, rx, worker, args.read_only);
-    if args.sim.is_some() || args.port.is_some() {
+    let mut app = app::App::new(ecu_dir, files, rx, worker, args.read_only, demo.is_some());
+    if demo.is_none() && (args.sim.is_some() || args.port.is_some()) {
         app.tab = app::Tab::Faults;
     }
 

@@ -65,6 +65,20 @@ fn scan_in(sysfs_root: &Path, dev_root: &Path) -> Vec<Port> {
     ports
 }
 
+/// The cable of `--demo`: made up, so the real USB devices (and their serial
+/// numbers) are never read or shown.
+pub fn demo_ports() -> Vec<Port> {
+    vec![Port {
+        dev: PathBuf::from("/dev/ttyUSB0"),
+        driver: "ftdi_sio".into(),
+        vid_pid: "0403:6001".into(),
+        product: "K+DCAN demo cable (simulated)".into(),
+        serial: "DEMO0001".into(),
+        latency_ms: Some(1),
+        accessible: true,
+    }]
+}
+
 fn port(sys: &Path, dev_root: &Path) -> Option<Port> {
     let name = sys.file_name()?.to_str()?.to_string();
     let real = fs::canonicalize(sys).ok()?;
@@ -318,5 +332,21 @@ mod tests {
     fn scan_on_this_machine_does_not_panic() {
         // Whatever is plugged in; only checks that the real path runs.
         let _ = scan();
+    }
+}
+
+#[cfg(test)]
+mod demo_tests {
+    use super::*;
+
+    #[test]
+    fn demo_cable_is_made_up_and_ready() {
+        let ports = demo_ports();
+        assert_eq!(ports.len(), 1);
+        let p = &ports[0];
+        assert!(p.is_ftdi() && p.accessible);
+        assert_eq!(p.latency_ms, Some(1));
+        assert!(p.serial.starts_with("DEMO"));
+        assert!(p.product.contains("simulated"));
     }
 }
