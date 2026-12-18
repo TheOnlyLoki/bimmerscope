@@ -8,8 +8,8 @@ Set Shell bash
 Set Theme "Catppuccin Mocha"
 Set FontFamily "Liberation Mono"
 Set FontSize 14
-Set Width 1160
-Set Height 640
+Set Width 1400
+Set Height 1080
 Set Padding 20
 Set Framerate 12
 Set TypingSpeed 70ms
