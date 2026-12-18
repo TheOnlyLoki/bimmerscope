@@ -1,0 +1,17 @@
+#!/bin/sh
+# Runs the BMW-file check on staged files. Enable: git config core.hooksPath tools/hooks
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+files=$(git diff --cached --name-only --diff-filter=ACM)
+[ -n "$files" ] || exit 0
+
+IFS='
+'
+set -f
+set -- $files
+set +f
+unset IFS
+
+exec "$root/tools/check-no-bmw-files.sh" "$@"

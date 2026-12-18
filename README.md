@@ -122,6 +122,10 @@ BMWA_ECU_DIR=... BMWA_SIM_FILE=... BMWA_GOLDEN_DIR=$PWD/target/golden cargo test
 `tools/oracle` builds EdiabasLib's test tool in the .NET 8 Docker image and
 records reference output.
 
+BMW-owned files must never be committed. `tools/check-no-bmw-files.sh` checks
+tracked files (CI runs it). To check staged files on each commit, run
+`git config core.hooksPath tools/hooks`.
+
 ## Safety
 
 Reading faults is harmless. Clearing faults only deletes the stored entries;

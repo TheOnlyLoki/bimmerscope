@@ -56,3 +56,10 @@ jobs:
             target/release/bmwa
             target/release/bmwa.exe
           if-no-files-found: ignore
+
+  no-bmw-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/check-no-bmw-files.sh
+      - run: tools/test-check-no-bmw-files.sh

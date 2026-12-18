@@ -1,0 +1,2 @@
+# Paths (relative to repo root, one per line) that tools/check-no-bmw-files.sh skips.
+# Only add a path after confirming the file is not BMW-owned.
