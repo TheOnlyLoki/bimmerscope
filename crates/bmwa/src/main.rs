@@ -5,6 +5,7 @@ mod cable;
 mod config;
 mod index;
 mod live;
+mod telemetry_feed;
 mod ui;
 
 use std::path::PathBuf;
@@ -35,6 +36,20 @@ struct Args {
     /// adapter, and never reads or writes your settings.
     #[arg(long, env = "BMWA_DEMO")]
     demo: bool,
+    /// Record the session to an MCAP file for Foxglove. Without PATH:
+    /// ~/.local/state/bmwa/drive-<time>.mcap
+    #[arg(long, env = "BMWA_RECORD", value_name = "PATH", num_args = 0..=1)]
+    record: Option<Option<PathBuf>>,
+    /// Serve live data to Foxglove over WebSocket. Default address
+    /// 127.0.0.1:8765 (this machine only). 0.0.0.0 shows the car data to the whole network.
+    #[arg(
+        long,
+        env = "BMWA_FOXGLOVE",
+        value_name = "ADDR",
+        num_args = 0..=1,
+        default_missing_value = "127.0.0.1:8765"
+    )]
+    foxglove: Option<std::net::SocketAddr>,
 }
 
 /// Telegram log of the cable interface, written to a file on exit.
@@ -81,6 +96,38 @@ fn make_interface(args: &Args) -> Option<Box<dyn best::Interface>> {
 /// Builds the diagnostic interface on the worker's thread.
 type MakeInterface = Box<dyn FnOnce() -> Option<Box<dyn best::Interface>> + Send>;
 
+/// Telemetry outputs asked for with `--record` and `--foxglove`.
+fn open_feed(args: &Args) -> anyhow::Result<telemetry_feed::Feed> {
+    let record = match &args.record {
+        None => None,
+        Some(Some(path)) => Some(path.clone()),
+        Some(None) => Some(
+            telemetry::default_mcap_path()
+                .context("no place to record: neither XDG_STATE_HOME nor HOME is set")?,
+        ),
+    };
+    // The demo never looks at the real USB devices.
+    let port = if args.demo {
+        cable::demo_ports()
+            .first()
+            .map(|p| p.dev.display().to_string())
+    } else {
+        args.port.clone().or_else(|| {
+            cable::scan()
+                .into_iter()
+                .find(|p| p.is_ftdi())
+                .map(|p| p.dev.display().to_string())
+        })
+    };
+    let feed = telemetry_feed::Feed::new(telemetry_feed::Config {
+        record,
+        ws: args.foxglove,
+        port,
+        sim: args.demo || args.sim.is_some(),
+    })?;
+    Ok(feed)
+}
+
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     if let Some(sim) = args.sim.as_ref().filter(|_| !args.demo) {
@@ -116,7 +163,22 @@ fn main() -> anyhow::Result<()> {
         }
     };
     let worker = diag::spawn(ecu_dir.clone(), make, diag::Options { mode });
-    let mut app = app::App::new(ecu_dir, files, rx, worker, args.read_only, demo.is_some());
+    let feed = match open_feed(&args) {
+        Ok(feed) => feed,
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::exit(2);
+        }
+    };
+    let mut app = app::App::new(
+        ecu_dir,
+        files,
+        rx,
+        worker,
+        args.read_only,
+        demo.is_some(),
+        feed,
+    );
     if demo.is_none() && (args.sim.is_some() || args.port.is_some()) {
         app.tab = app::Tab::Faults;
     }
@@ -136,6 +198,9 @@ fn main() -> anyhow::Result<()> {
     });
     if let Some(path) = save_telegrams() {
         eprintln!("Telegram log: {}", path.display());
+    }
+    for path in app.feed.close() {
+        eprintln!("MCAP recording: {}", path.display());
     }
     result
 }

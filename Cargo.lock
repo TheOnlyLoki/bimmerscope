@@ -254,9 +254,12 @@ dependencies = [
  "best",
  "clap",
  "diag",
+ "mcap",
  "obd",
  "ratatui",
+ "serde_json",
  "sgbd",
+ "telemetry",
  "tempfile",
  "testkit",
 ]
