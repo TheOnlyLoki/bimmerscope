@@ -110,7 +110,13 @@ pub fn default_mcap_path() -> Option<PathBuf> {
 /// Latest `/session` message, replayed to every WebSocket client that
 /// subscribes to the topic (the protocol has no latching).
 #[derive(Default)]
-struct Latched(Mutex<Option<(Arc<RawChannel>, Vec<u8>, u64)>>);
+struct Latched(Mutex<Option<LatchedMessage>>);
+
+struct LatchedMessage {
+    channel: Arc<RawChannel>,
+    bytes: Vec<u8>,
+    log_time: u64,
+}
 
 struct SessionReplay(Arc<Latched>);
 
@@ -120,11 +126,11 @@ impl ServerListener for SessionReplay {
             return;
         }
         let guard = lock(&self.0.0);
-        if let Some((ch, bytes, time)) = guard.as_ref() {
-            ch.log_with_meta_to_sink(
-                bytes,
+        if let Some(m) = guard.as_ref() {
+            m.channel.log_with_meta_to_sink(
+                &m.bytes,
                 PartialMetadata {
-                    log_time: Some(*time),
+                    log_time: Some(m.log_time),
                 },
                 client.sink_id(),
             );
@@ -227,6 +233,14 @@ impl Telemetry {
         self.ws_addr
     }
 
+    /// Number of connected WebSocket clients (0 without a server).
+    pub fn client_count(&self) -> usize {
+        lock(&self.inner)
+            .ws
+            .as_ref()
+            .map_or(0, |ws| ws.client_count())
+    }
+
     pub fn log_sample(&self, s: &Sample) -> Result<(), Error> {
         self.log_samples(std::slice::from_ref(s))
     }
@@ -289,7 +303,11 @@ impl Telemetry {
         )?;
         let value = payload::session_json(s);
         let bytes = emit(&ch, &value, s.started);
-        *lock(&self.latched.0) = Some((ch, bytes, payload::unix_nanos(s.started)));
+        *lock(&self.latched.0) = Some(LatchedMessage {
+            channel: ch,
+            bytes,
+            log_time: payload::unix_nanos(s.started),
+        });
         if let Some(mcap) = &inner.mcap {
             let meta = [
                 ("started", payload::rfc3339(s.started)),

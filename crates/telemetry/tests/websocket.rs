@@ -92,6 +92,7 @@ fn advertise_subscribe_and_receive() {
     let info = read_op(&mut ws, "serverInfo");
     assert_eq!(info["name"], "bmwa");
     let adv = read_op(&mut ws, "advertise");
+    assert_eq!(t.client_count(), 1);
     let live = channel_id(&adv, "/car/live/engine/engine_speed");
     let session = channel_id(&adv, "/session");
     let ch = adv["channels"]
