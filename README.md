@@ -78,6 +78,8 @@ Options:
 | `--sim` | `BMWA_SIM_FILE` | Use an EdiabasLib `.sim` file instead of a car |
 | `--read-only` | | Only send reading requests. Clearing faults is disabled |
 | `--demo` | `BMWA_DEMO` | Run against a simulated car and a made-up cable. Needs no ECU files, never touches your settings |
+| `--record [PATH]` | `BMWA_RECORD` | Record the whole session to an MCAP file for Foxglove. Without `PATH`: `~/.local/state/bmwa/drive-<time>.mcap` |
+| `--foxglove [ADDR]` | `BMWA_FOXGLOVE` | Serve live data to Foxglove over WebSocket. Default `127.0.0.1:8765` |
 
 ### Try it without a car
 
@@ -130,12 +132,46 @@ cargo run -p obd --example car_job -- /path/to/ecu /dev/ttyUSB0 d_motor IDENT
 WebSocket protocol. You analyse a drive in [Foxglove](https://foxglove.dev)
 with plots and tables, live or afterwards. **No ROS needed.**
 
-> The crate is standalone for now. `bmwa` will get the flags `--record`
-> (write an MCAP file to `~/.local/state/bmwa/drive-<time>.mcap`) and
-> `--foxglove` (serve ws://127.0.0.1:8765) when it is wired in.
+### With bmwa
+
+```bash
+# record the session to ~/.local/state/bmwa/drive-<time>.mcap
+bmwa --record
+# or to a file of your choice
+bmwa --record /path/to/drive.mcap
+# serve live to Foxglove on ws://127.0.0.1:8765
+bmwa --foxglove
+# both
+bmwa --record --foxglove
+```
+
+Without these flags nothing is recorded and nothing listens on the network.
+
+- The recording holds the module scan, every fault read, the live values
+  of the Live data tab (with their time from the moment the ECU answered),
+  and notices (read errors, safety gate refusals).
+- In the Live data tab `M` starts and stops an MCAP recording while the app
+  runs (a new file each time), unless `--record` was given. The header shows
+  `● MCAP`. `R` is still the CSV recording.
+- The Adapter tab (`4`) shows the file and its size, and the WebSocket
+  address with the number of connected Foxglove clients.
+- On quit the app prints `MCAP recording: <path>`.
+- If writing fails (disk full, ...) the app shows a notice once and stops
+  recording; the file written so far stays valid.
+- **Network:** `--foxglove` listens on `127.0.0.1` by default, so only this
+  computer can connect. Anyone who can connect sees the live car data
+  (there is no password and no TLS). `--foxglove 0.0.0.0:8765` makes it
+  visible to the whole network: use it only on a network you trust.
+- Topics use the group file name as module and the English label as id, for
+  example `/car/live/d_motor/engine_speed`, `/car/live/d_motor/coolant_temperature`.
+  The layout file below was made for the example's names (`engine`,
+  `coolant_temp`); with bmwa edit the plot paths to match.
+- Values only appear in the file while live data is running (Enter on the
+  Live data tab). Faults appear after the scan and when you open a module.
 
 Try it without a car. The example drives 60 seconds of fake data (engine
-speed, vehicle speed, coolant, battery, one fault after 30 s):
+speed, vehicle speed, coolant, battery, one fault after 30 s). With the
+simulator, `bmwa --sim file.sim --record` does the same with real values:
 
 ```bash
 # record to a file

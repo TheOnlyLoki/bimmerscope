@@ -75,7 +75,21 @@ Read only: nothing in this guide clears faults or changes the car.
    Take a photo or note what you see. Press `q` to quit. The app prints
    `Telegram log: ~/.local/state/bmwa/telegrams-<number>.log`: send that file too.
 
-6. Ignition off, unplug the cable.
+6. Optional: record the drive. Start the app with `--record`:
+
+   ```bash
+   ./target/release/bmwa --record
+   ```
+
+   Press `S` for the scan, then `3` and `Enter` for live data. Everything the
+   app reads (live values, faults, module status, notices) goes into one file
+   `~/.local/state/bmwa/drive-<number>.mcap`. When you press `q` the app
+   prints `MCAP recording: <path>`. At home open Foxglove, "Open local file",
+   pick the file (see "Recording and live view" in the README). Without
+   `--record` you can also press `M` in the live data tab to start and stop a
+   recording while the app runs; the header shows `● MCAP` meanwhile.
+
+7. Ignition off, unplug the cable.
 
 Long tests drain the battery. Keep it under 30 minutes with the engine off.
 
