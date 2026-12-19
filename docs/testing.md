@@ -17,7 +17,8 @@ matching variable is not set.
 | Integration | `crates/*/tests/*.rs` | Uses the public API of one crate. |
 | Env-gated, real files | `crates/sgbd/tests/real_files.rs`, `crates/best/tests/golden.rs` | Need `BMWA_ECU_DIR`, `BMWA_SIM_FILE`, `BMWA_GOLDEN_DIR`. |
 | Replay | `crates/obd/tests/replay.rs` | Telegram logs (`*.tlog`) played back through the interface. |
-| Property | `crates/*/tests/props.rs`, `crates/obd/tests/tlog_props.rs`, `mod props` in `crates/diag/src/gate.rs` | `proptest`, random inputs. |
+| Simulated K-line | `crates/generic/tests/session.rs`, `crates/generic/src/sim.rs` | Scripted, made-up ECUs on a simulated cable: OBD-II, KWP2000 scan and faults, gate refusals, telegram log. |
+| Property | `crates/*/tests/props.rs` (also `crates/generic`), `crates/obd/tests/tlog_props.rs`, `mod props` in `crates/diag/src/gate.rs` | `proptest`, random inputs. |
 
 ### Environment-gated tests
 

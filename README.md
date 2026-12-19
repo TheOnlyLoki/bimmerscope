@@ -42,6 +42,7 @@ bimmerscope has its own implementation of that stack:
 | `crates/best` | BEST/2 interpreter: runs jobs from the bytecode, all 184 opcodes |
 | `crates/obd` | Serial transport for K+DCAN cables: DS2, KWP2000, BMW-FAST, 5-baud and fast init |
 | `crates/diag` | Diagnosis worker for front ends (scan, faults, live data) and the safety gate that blocks writing requests |
+| `crates/generic` | Experimental: OBD-II and plain KWP2000 without ECU files (scan, raw fault codes, engine live data). Library and `probe` example, no app tab yet, not tested on a car |
 | `crates/telemetry` | Records car data to MCAP files, serves it live to Foxglove |
 | `crates/bmwa` | The terminal app |
 

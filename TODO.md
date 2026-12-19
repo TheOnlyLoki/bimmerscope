@@ -6,6 +6,7 @@ Open points, roughly in order. See also the README roadmap.
 
 - [ ] Car test: live data values and units plausible (rpm, coolant, battery, speed), dial with real rpm, K-line update rate
 - [ ] Car test: clearing faults works on the real car (ignition fault stays gone)
+- [ ] Car test: generic backend assumptions (`tools/generic_car_test.sh`, `docs/car-test.md` section 5)
 - [ ] Release v0.1.0 (tag `v0.1.0`, release workflow builds the binaries)
 - [ ] Live tab: recording path cut off in the notice box
 - [ ] Header: cable text overlaps the tab bar at 80 columns
@@ -30,7 +31,13 @@ Open points, roughly in order. See also the README roadmap.
 
 ## New backends and transports
 
-- [ ] OBD-II backend without ECU files (`crates/obd2`): mode 01 PIDs, 03/07 DTCs, 04 clear, 09 VIN
+- [x] `crates/generic` phase 1: OBD-II mode 01 PIDs (decode table), 03/07 DTCs, 04 clear, 09 VIN (masked), KWP2000 scan, 0x18 raw faults, 0x14 clear, 0x21/0x22 raw reads; gate extended; example `probe`; `tools/generic_car_test.sh`
+- [ ] Generic backend: verify on the car (assumptions in `docs/car-test.md` section 5), then fix what the car shows
+- [ ] Generic backend: 5 baud init for OBD-II (ISO 9141-2 and slow init ISO 14230-4); `crates/obd` has 5 baud only for physical KWP2000
+- [ ] Generic backend: OBD-II over CAN (D-CAN, ISO 15765-4) for the E-series from 2007 and ELM327 adapters
+- [ ] Generic backend: tester present while a session idles; mode 02 freeze frame, mode 0A permanent DTCs, mode 09 other info types
+- [ ] Generic backend: TUI integration (scan, faults as raw codes, live engine values), only after the car test
+- [ ] Generic backend: DS2 modules (no KWP2000 answer) and BMW fault code names via community YAML
 - [ ] D-CAN transport (E-series from 2007)
 - [ ] ENET (F/G series)
 - [ ] ELM327 adapters
