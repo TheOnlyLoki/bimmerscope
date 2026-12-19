@@ -152,6 +152,55 @@ got no answer are left out.
 Limits: idle telegrams (tester present) and bytes the interface never read
 are not in the log. The bytes of one telegram arrive all at once in the replay.
 
+## 5. Generic backend (no ECU files, experimental)
+
+`crates/generic` talks plain OBD-II and KWP2000 to the car, without SGBD
+files. It has no app tab yet. This test checks the assumptions it is built
+on, before anything is wired into the app. Read only: the script never clears.
+
+Same set-up as section 2 (cable switch on **K**, ignition **on**, engine
+**off**). The ECU files are not needed.
+
+```bash
+cd ~/bimmerscope
+tools/generic_car_test.sh            # or: tools/generic_car_test.sh /dev/ttyUSB1
+```
+
+What it does, in this order:
+
+1. `obd2`: OBD-II on the functional address 0x33. Supported PIDs, one value
+   of each supported engine PID, warning light, stored and pending fault
+   codes, VIN (shown masked: only the last 4 characters).
+2. `live --count 5`: five rounds of engine values (shows the update rate).
+3. `scan`: start communication and identification (service 1A, options 80 and 86)
+   for the addresses 00 to FF. About 3 to 5 minutes when little answers.
+4. `faults ADDR` (service 18, request `18 02 FF 00`) and again with status 00
+   (`18 00 FF 00`) for every module that started.
+
+Everything lands in `car-logs/generic-<time>/` (`<step>.txt` output and
+`<step>.tlog` telegram log) and in `car-logs/generic-<time>.tar.gz`.
+Send that file. The telegram logs and the identification bytes can contain
+the VIN: send them privately, do not post them. A single step by hand:
+
+```bash
+cargo run --release -p generic --example probe -- --port /dev/ttyUSB0 obd2
+cargo run --release -p generic --example probe -- --port /dev/ttyUSB0 faults 12
+```
+
+(`--clear` exists for `obd2` and `faults` and asks for a typed `CLEAR`.
+The script never uses it. Do not try it before the read tests make sense.)
+
+Assumptions this test checks (all of them unverified until it ran):
+
+| Question | Where to look |
+|---|---|
+| Does the E87 engine ECU answer OBD-II on the K-line (fast init, header with 3 bytes)? | `obd2.txt`: a line `ECU 12 answered, key bytes ...`. `Failed: no answer` means it does not (ISO 9141-2 with 5 baud init, or CAN only: the 5 baud init is not implemented in the generic backend). |
+| Which PIDs are supported, do the values make sense (rpm 0 with the engine off, coolant, battery voltage)? | `obd2.txt`, `live.txt` |
+| Does mode 03 answer without a count byte, zero padded? Mode 09 PID 02 in 5 messages? | `obd2.tlog`: the `Resp:` lines after `Request: C1 33 F1 03` and `C2 33 F1 09 02` |
+| Which modules use KWP2000 on the K-line, which stay silent (DS2 only)? | `scan.txt`: the addresses with `started`. Compare with the modules the app finds with ECU files. |
+| Is the 0x18 request `18 02 FF 00` right, and what do the answers look like (`58 n (code, code, status) * n`)? | `faults-<ADDR>.txt` and `...-status00.txt`: `answer` line, `does not fit the expected format`, or `negative response` with the code. |
+| Do the timings (answer timeout 500 ms, 55 ms between telegrams, 5 ms between request bytes, 200 ms idle before the wake up) work? | Many `no answer` where an answer is expected; `*** ... ` lines in the `.tlog` |
+
 ## What errors mean
 
 | Seen | Meaning |
