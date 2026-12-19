@@ -1,0 +1,16 @@
+[package]
+name = "generic"
+description = "Backend without ECU description files: OBD-II (ISO 15031-5) and plain KWP2000 (ISO 14230-3) over the K-line. Experimental."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+best = { version = "0.1.0", path = "../best" }
+diag = { version = "0.1.0", path = "../diag" }
+obd = { version = "0.1.0", path = "../obd" }
+thiserror = "2.0.21"
+
+[dev-dependencies]
+proptest = "1.12.0"
+testkit = { path = "../testkit" }
