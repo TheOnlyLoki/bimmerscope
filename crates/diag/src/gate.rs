@@ -251,6 +251,41 @@ impl Gate {
         }
     }
 
+    /// Telegram gate for the generic backend (`crates/generic`), which has no
+    /// SGBD jobs: one outgoing telegram (without checksum), judged by
+    /// [`judge_generic`]. A clear is only possible between
+    /// [`Gate::begin_clear`] and [`Gate::end_job`].
+    pub fn check_generic(&self, tel: &[u8]) -> Result<(), String> {
+        let mut g = self.lock();
+        if let Some(msg) = g.count_if_closed() {
+            return Err(msg);
+        }
+        let clearing = matches!(g.job, Some((_, JobClass::Clear)));
+        match judge_generic(g.mode, clearing, tel) {
+            Ok(()) => Ok(()),
+            Err(reason) => {
+                let job = g.job.as_ref().map(|(j, _)| j.clone()).unwrap_or_default();
+                Err(g.refuse(&job, tel, reason))
+            }
+        }
+    }
+
+    /// Opens an explicit clear for the generic backend (`what` names it, e.g.
+    /// "OBD-II clear"). Refused in [`Mode::ReadOnly`], and the refusal latches
+    /// the gate like any other. Call [`Gate::end_job`] when done.
+    pub fn begin_clear(&self, what: &str) -> Result<(), String> {
+        let mut g = self.lock();
+        if let Some(msg) = g.count_if_closed() {
+            return Err(msg);
+        }
+        if g.mode == Mode::ReadOnly {
+            let reason = format!("{what}: clearing faults is not allowed in read-only mode");
+            return Err(g.refuse(what, &[], reason));
+        }
+        g.job = Some((what.to_string(), JobClass::Clear));
+        Ok(())
+    }
+
     /// Gate for a request to the adapter itself (`raw_data`).
     fn check_raw(&self, request: &[u8]) -> Result<(), String> {
         if RAW_ALLOWED.contains(&request) && self.latched().is_none() {
@@ -343,13 +378,84 @@ pub fn judge(
     }
 }
 
-/// Data bytes (service id first) of a BMW-FAST telegram, as the interface cuts it.
-fn bmw_fast_payload(tel: &[u8]) -> Result<&[u8], String> {
+/// Functional address of OBD-II over ISO 14230-4 (K-line).
+pub const OBD2_FUNCTIONAL: u8 = 0x33;
+
+/// Decides one telegram of the generic backend (`crates/generic`): OBD-II
+/// (ISO 15031-5) and plain KWP2000 (ISO 14230-3) without SGBD files, so
+/// there is no job to judge by. The telegram is BMW-FAST framed (format
+/// byte, target, source, optional length byte, data), without checksum.
+/// `clearing` is true between [`Gate::begin_clear`] and [`Gate::end_job`].
+///
+/// - Target `0x33` (functional OBD-II address): only the OBD-II modes 0x01
+///   (1 to 6 PIDs), 0x02, 0x03, 0x07 and 0x09 (reads), and 0x04 (clear stored
+///   faults) while clearing in [`Mode::ReadAndClear`]. Start and stop
+///   communication (0x81, 0x82) pass too, the K-line needs them for the
+///   wake up. Every other mode, e.g. 0x05, 0x06, 0x08 (on-board test
+///   control), is refused.
+/// - Any other target, physical addressing only: the reading services of
+///   [`judge`] (0x1A, 0x21, 0x22, 0x17, 0x18, 0x19, 0x3E, 0x81, 0x82, 0x20,
+///   0x10 with 0x81 or 0x01). 0x14 only as `14 FF 00` (all groups) while
+///   clearing in [`Mode::ReadAndClear`]. No 0x2C, which is only allowed to
+///   `STATUS_*` jobs of the SGBD path. OBD-II modes are refused to
+///   physical addresses.
+/// - A functional format byte (`0xC0`) to any target but `0x33` is refused.
+pub fn judge_generic(mode: Mode, clearing: bool, tel: &[u8]) -> Result<(), String> {
+    let (format, target, data) = bmw_fast_parts(tel)?;
+    let clear = clearing && mode == Mode::ReadAndClear;
+    if target == OBD2_FUNCTIONAL {
+        return judge_obd2(clear, data);
+    }
+    if format & 0xC0 == 0xC0 {
+        return Err(format!(
+            "functional addressing is only allowed to the OBD-II address {OBD2_FUNCTIONAL:#04X}"
+        ));
+    }
+    if data[0] == 0x14 {
+        return match (clear, data) {
+            (true, [0x14, 0xFF, 0x00]) => Ok(()),
+            (true, _) => Err(format!(
+                "clearDiagnosticInformation only for all groups (FF 00), not {}",
+                hex(&data[1..])
+            )),
+            (false, _) => Err(
+                "clearDiagnosticInformation needs read-and-clear mode and an explicit clear".into(),
+            ),
+        };
+    }
+    judge_service(
+        Rights {
+            clear: false,
+            define_list: false,
+        },
+        data,
+    )
+}
+
+/// OBD-II modes to the functional address, see [`judge_generic`].
+fn judge_obd2(clear: bool, data: &[u8]) -> Result<(), String> {
+    match data {
+        [0x01, _, ..] if data.len() <= 7 => Ok(()),
+        [0x02, _, _] | [0x03] | [0x07] | [0x09, _] => Ok(()),
+        [0x04] if clear => Ok(()),
+        [0x04] => {
+            Err("OBD-II mode 04 (clear) needs read-and-clear mode and an explicit clear".into())
+        }
+        [0x81] | [0x82] => Ok(()),
+        _ => Err(format!(
+            "OBD-II address {OBD2_FUNCTIONAL:#04X} only takes modes 01, 02, 03, 07, 09 \
+             (and 04 while clearing), not {}",
+            hex(data)
+        )),
+    }
+}
+
+/// Format byte, target address and data bytes (service id first) of a
+/// BMW-FAST telegram, as the interface cuts it.
+fn bmw_fast_parts(tel: &[u8]) -> Result<(u8, u8, &[u8]), String> {
     let short = || "telegram shorter than its header says".to_string();
     let format = *tel.first().ok_or_else(short)?;
-    if format & 0xC0 == 0xC0 {
-        return Err("functional addressing is not allowed".into());
-    }
+    let target = *tel.get(1).ok_or_else(short)?;
     let (start, len) = match format & 0x3F {
         0 => match *tel.get(3).ok_or_else(short)? {
             0 => {
@@ -365,7 +471,15 @@ fn bmw_fast_payload(tel: &[u8]) -> Result<&[u8], String> {
     if payload.is_empty() {
         return Err("telegram without data".into());
     }
-    Ok(payload)
+    Ok((format, target, payload))
+}
+
+/// Data bytes (service id first) of a BMW-FAST telegram, as the interface cuts it.
+fn bmw_fast_payload(tel: &[u8]) -> Result<&[u8], String> {
+    if tel.first().is_some_and(|f| f & 0xC0 == 0xC0) {
+        return Err("functional addressing is not allowed".into());
+    }
+    bmw_fast_parts(tel).map(|(_, _, payload)| payload)
 }
 
 /// Data bytes of a KWP2000* telegram: four byte header, length in the fourth.
@@ -1284,6 +1398,242 @@ mod tests {
         assert!(g.transmit_data(&[0x82, 0x12, 0xF1, 0x1A, 0x80]).is_ok());
         assert_eq!(seen.borrow().transmitted.len(), 1);
     }
+
+    // --- generic backend (OBD-II and plain KWP2000, no SGBD) ---
+
+    /// Functional OBD-II request: format 0xC0 + length, target 0x33, tester 0xF1.
+    fn obd(data: &[u8]) -> Vec<u8> {
+        let mut t = vec![0xC0 | data.len() as u8, 0x33, 0xF1];
+        t.extend_from_slice(data);
+        t
+    }
+
+    /// Physical KWP2000 request to `addr`.
+    fn phys(addr: u8, data: &[u8]) -> Vec<u8> {
+        let mut t = vec![0x80 | data.len() as u8, addr, 0xF1];
+        t.extend_from_slice(data);
+        t
+    }
+
+    #[test]
+    fn generic_obd2_reads_pass_in_read_only_mode() {
+        for data in [
+            &[0x81][..],
+            &[0x82],
+            &[0x01, 0x00],
+            &[0x01, 0x0C],
+            &[0x01, 0x0C, 0x0D, 0x05, 0x04, 0x11, 0x42],
+            &[0x02, 0x0C, 0x00],
+            &[0x03],
+            &[0x07],
+            &[0x09, 0x02],
+        ] {
+            assert_eq!(
+                judge_generic(Mode::ReadOnly, false, &obd(data)),
+                Ok(()),
+                "{data:02X?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generic_obd2_mode_04_needs_read_and_clear_and_an_explicit_clear() {
+        let tel = obd(&[0x04]);
+        assert!(judge_generic(Mode::ReadOnly, false, &tel).is_err());
+        // Read-only stays closed even when a clear is claimed.
+        assert!(judge_generic(Mode::ReadOnly, true, &tel).is_err());
+        // Read-and-clear alone is not enough.
+        assert!(judge_generic(Mode::ReadAndClear, false, &tel).is_err());
+        assert_eq!(judge_generic(Mode::ReadAndClear, true, &tel), Ok(()));
+        // Mode 04 with extra bytes is not a clear.
+        assert!(judge_generic(Mode::ReadAndClear, true, &obd(&[0x04, 0x01])).is_err());
+    }
+
+    #[test]
+    fn generic_obd2_address_refuses_everything_else() {
+        for data in [
+            &[0x00][..],
+            &[0x01],
+            &[0x01, 1, 2, 3, 4, 5, 6, 7],
+            &[0x02, 0x0C],
+            &[0x03, 0x00],
+            &[0x05, 0x01, 0x01],
+            &[0x06, 0x01],
+            &[0x08, 0x01],
+            &[0x0A],
+            &[0x09],
+            &[0x10, 0x85],
+            &[0x11, 0x01],
+            &[0x14, 0xFF, 0x00],
+            &[0x18, 0x02, 0xFF, 0x00],
+            &[0x1A, 0x80],
+            &[0x22, 0xF1, 0x90],
+            &[0x27, 0x01],
+            &[0x2E, 0xF1, 0x90, 0x00],
+            &[0x31, 0x01, 0x00],
+            &[0x3B, 0x01],
+            &[0x34, 0x00],
+            &[0x3E],
+        ] {
+            for (mode, clearing) in [
+                (Mode::ReadOnly, false),
+                (Mode::ReadAndClear, false),
+                (Mode::ReadAndClear, true),
+            ] {
+                assert!(
+                    judge_generic(mode, clearing, &obd(data)).is_err(),
+                    "{data:02X?} {mode:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn generic_functional_addressing_only_to_0x33() {
+        // Harmless service, functional format byte, wrong target.
+        for target in [0x00, 0x12, 0x32, 0x34, 0xEF, 0xF1, 0xFF] {
+            let tel = [0xC1, target, 0xF1, 0x3E];
+            assert!(
+                judge_generic(Mode::ReadOnly, false, &tel).is_err(),
+                "{target:#x}"
+            );
+        }
+        // OBD-II modes to a physical address are refused: this is the
+        // allowlist of the functional address only.
+        for data in [&[0x01, 0x0C][..], &[0x03], &[0x07], &[0x09, 0x02], &[0x04]] {
+            assert!(judge_generic(Mode::ReadAndClear, true, &phys(0x12, data)).is_err());
+        }
+        // The old SGBD path still refuses functional telegrams outright.
+        assert!(read(Mode::ReadOnly, KWP_BMW, &obd(&[0x01, 0x0C])).is_err());
+    }
+
+    #[test]
+    fn generic_kwp2000_reads_pass_to_physical_addresses() {
+        for data in [
+            &[0x81][..],
+            &[0x82],
+            &[0x1A, 0x80],
+            &[0x1A, 0x86],
+            &[0x18, 0x02, 0xFF, 0x00],
+            &[0x21, 0x01],
+            &[0x22, 0xF1, 0x90],
+            &[0x3E],
+            &[0x10, 0x81],
+            &[0x10, 0x01],
+        ] {
+            assert_eq!(
+                judge_generic(Mode::ReadOnly, false, &phys(0x12, data)),
+                Ok(()),
+                "{data:02X?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generic_kwp2000_writing_services_are_refused() {
+        for sid in [
+            0x11, 0x23, 0x27, 0x28, 0x2C, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36,
+            0x37, 0x3B, 0x3D, 0x85, 0x00, 0xFF,
+        ] {
+            for (mode, clearing) in [(Mode::ReadOnly, false), (Mode::ReadAndClear, true)] {
+                assert!(
+                    judge_generic(mode, clearing, &phys(0x12, &[sid, 0x01, 0x02])).is_err(),
+                    "{sid:#04x} {mode:?}"
+                );
+            }
+        }
+        // Sessions: only the default session.
+        for opt in [0x00, 0x02, 0x80, 0x82, 0x85, 0x86, 0x90, 0xFA] {
+            assert!(
+                judge_generic(Mode::ReadAndClear, true, &phys(0x12, &[0x10, opt])).is_err(),
+                "{opt:#04x}"
+            );
+        }
+        assert!(judge_generic(Mode::ReadOnly, false, &phys(0x12, &[0x10])).is_err());
+    }
+
+    #[test]
+    fn generic_kwp2000_clear_needs_read_and_clear_clearing_and_group_ff00() {
+        let all = phys(0x12, &[0x14, 0xFF, 0x00]);
+        assert!(judge_generic(Mode::ReadOnly, false, &all).is_err());
+        assert!(judge_generic(Mode::ReadOnly, true, &all).is_err());
+        assert!(judge_generic(Mode::ReadAndClear, false, &all).is_err());
+        assert_eq!(judge_generic(Mode::ReadAndClear, true, &all), Ok(()));
+        for data in [
+            &[0x14][..],
+            &[0x14, 0xFF],
+            &[0x14, 0x00, 0x00],
+            &[0x14, 0x12, 0x34],
+            &[0x14, 0xFF, 0x00, 0x00],
+        ] {
+            assert!(
+                judge_generic(Mode::ReadAndClear, true, &phys(0x12, data)).is_err(),
+                "{data:02X?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generic_gate_has_no_define_list_right() {
+        // 0x2C is only for STATUS_* jobs of the SGBD path.
+        assert!(judge_generic(Mode::ReadAndClear, true, &phys(0x12, &[0x2C, 0x01])).is_err());
+    }
+
+    #[test]
+    fn generic_malformed_telegrams_are_refused() {
+        for tel in [
+            &[][..],
+            &[0xC1],
+            &[0xC1, 0x33],
+            &[0xC1, 0x33, 0xF1],
+            // Says 4 data bytes, has 1.
+            &[0xC4, 0x33, 0xF1, 0x01],
+            &[0xC0, 0x33, 0xF1, 0x00, 0x00, 0x00],
+        ] {
+            assert!(
+                judge_generic(Mode::ReadOnly, false, tel).is_err(),
+                "{tel:02X?}"
+            );
+        }
+        // Length byte variants are read like the interface does.
+        assert!(
+            judge_generic(Mode::ReadOnly, false, &[0xC0, 0x33, 0xF1, 0x02, 0x01, 0x0C]).is_ok()
+        );
+        assert!(
+            judge_generic(Mode::ReadOnly, false, &[0xC0, 0x33, 0xF1, 0x02, 0x08, 0x01]).is_err()
+        );
+    }
+
+    #[test]
+    fn gate_check_generic_latches_and_clear_window() {
+        let gate = Gate::new(Mode::ReadAndClear);
+        assert!(gate.check_generic(&obd(&[0x01, 0x0C])).is_ok());
+        // Mode 04 outside a clear: refused, latches.
+        assert!(gate.check_generic(&obd(&[0x04])).is_err());
+        assert!(gate.latched().is_some());
+        assert!(gate.check_generic(&obd(&[0x01, 0x0C])).is_err());
+        assert_eq!(gate.take_refusals().len(), 1);
+        gate.reset();
+
+        assert!(gate.begin_clear("OBD-II clear").is_ok());
+        assert!(gate.check_generic(&obd(&[0x04])).is_ok());
+        gate.end_job();
+        assert!(gate.check_generic(&obd(&[0x04])).is_err());
+    }
+
+    #[test]
+    fn gate_begin_clear_is_refused_in_read_only_mode() {
+        let gate = Gate::new(Mode::ReadOnly);
+        let err = gate.begin_clear("OBD-II clear").unwrap_err();
+        assert!(err.contains("read-only"), "{err}");
+        assert!(gate.latched().is_some());
+        // Latched: a harmless read is refused afterwards, begin_clear too.
+        assert!(gate.check_generic(&obd(&[0x03])).is_err());
+        assert!(gate.begin_clear("again").is_err());
+        let refusals = gate.take_refusals();
+        assert_eq!(refusals.len(), 1);
+        assert_eq!(refusals[0].job, "OBD-II clear");
+    }
 }
 
 #[cfg(test)]
@@ -1386,6 +1736,29 @@ mod props {
                     .is_err(),
                 "sid {sid:#04X} concept {concept:#06X}"
             );
+        }
+
+        #[test]
+        fn generic_read_only_never_allows_clearing_or_writing(
+            data in proptest::collection::vec(any::<u8>(), 1..=12),
+            target in any::<u8>(),
+            functional in any::<bool>(),
+        ) {
+            let mut tel = vec![(if functional { 0xC0 } else { 0x80 }) | data.len() as u8, target, 0xF1];
+            tel.extend_from_slice(&data);
+            // `clearing` claimed in read-only mode changes nothing.
+            for clearing in [false, true] {
+                if judge_generic(Mode::ReadOnly, clearing, &tel).is_ok() {
+                    let sid = data[0];
+                    prop_assert!(
+                        !matches!(sid, 0x04 | 0x14 | 0x11 | 0x27 | 0x2C | 0x2E | 0x2F | 0x30 | 0x31
+                            | 0x32 | 0x33 | 0x34 | 0x35 | 0x36 | 0x37 | 0x3B | 0x3D | 0x85),
+                        "{tel:02X?}"
+                    );
+                    // Functional format bit only to the OBD-II address.
+                    prop_assert!(!functional || target == OBD2_FUNCTIONAL, "{tel:02X?}");
+                }
+            }
         }
     }
 }
